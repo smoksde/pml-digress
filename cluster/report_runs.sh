@@ -11,7 +11,7 @@
 #   Writes to:
 #   outputs/report_assets/runs/ (override with --out), then zips outputs/report_assets/ (including data report of
 #   cluster/report_dataset.sh, if present) to outputs/report_assets.zip.
-# To start fresh, delete outputs/report_assets/ before running the stages (rm -rf outputs/report_assets).
+# To start fresh, delete outputs/report_assets/ before running (do rm -rf outputs/report_assets).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/report_runs.sh <run_name_1> [<run_name_2> <run_name_3>] \
 #       [--labels "<label1>" "<label2>" ...]
