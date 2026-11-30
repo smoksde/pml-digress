@@ -3,6 +3,7 @@
 #SBATCH --partition=gpu-teaching-2h
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
+#SBATCH --constraint="80gb"
 #SBATCH --output=logs/%x_%j.out
 # usage (from the repo root):
 #   sbatch --account=<account> --job-name=gt_10k \
