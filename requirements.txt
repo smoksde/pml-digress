@@ -1,0 +1,13 @@
+#packages i think i need
+pandas
+numpy
+scipy
+scikit-learn
+torch=2.14.0 torchvision=0.29.0 --index-url https://download.pytorch.org/whl/cu132
+#torch_geometric, pyg_lib, torch_scatter torch_sparse -f https://data.pyg.org/whl/torch-2.14.0+cu132.html
+torch_geometric
+rdkit
+networkx
+lightning
+torchmetrics
+matplotlib
