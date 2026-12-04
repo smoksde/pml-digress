@@ -5,3 +5,4 @@ logs/
 report_dir/
 qm9_pyg/
 .idea/
+.venv/
