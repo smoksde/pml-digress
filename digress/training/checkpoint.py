@@ -30,6 +30,7 @@ from digress.config import (
 from digress.data.dataset import get_dataset
 from digress.data.marginals import bootstrap_stats
 from digress.diffusion.discrete import make_diffusions
+from digress.features import FeatureConfig
 from digress.models.registry import create_model, new_model_config
 
 MARGINAL_KEYS = ("atom_marginal", "bond_marginal", "atom_count_dist")
@@ -79,10 +80,9 @@ def checkpoint_settings(ckpt):
 
 
 def resolve_settings(requested, ckpt, model_type):
-    """
-    Settings of the run: From checkpoint when resuming (explicit values, conflicting requests yield error);
-    Otherwise the requested values additionally to the defaults. requested maps keys to a value or None (meaning not specified/ given)
-    """
+    """Settings of the run: From checkpoint when resuming (explicit values, conflicting requests yield error);
+    Otherwise the requested values additionally to the defaults. requested maps keys to a value or None
+    (meaning not specified/ given)"""
     requested = {k: v for k, v in (requested or {}).items() if v is not None}
     if ckpt is None:
         return {**default_settings(model_type), **requested}
@@ -92,6 +92,14 @@ def resolve_settings(requested, ckpt, model_type):
         raise ValueError(f"cannot resume with different settings (checkpoint, requested): {conflicts}; "
                          "use a new run name")
     return settings
+
+def features_conflict(ckpt, features):
+    """(stored, requested) extra features if resumed run's features wanted it was not built with, else None.
+    Nothing requested, so None or no feature enabled never conflicts and the architecture comes from checkpoint"""
+    if ckpt is None or features is None or not features.any:
+        return None
+    stored = FeatureConfig.from_dict(ckpt.get("model_config", {}).get("params", {}).get("features"))
+    return None if stored == features else (stored, features)
 
 
 def make_optimizer(model, name, lr, weight_decay):

@@ -44,9 +44,10 @@ def build_parser():
     model.add_argument("--hidden-dim", type=int, help="width (digress: dx)")
     model.add_argument("--n-layers", type=int, help="digress / simple_graph_transformer depth")
     model.add_argument("--dropout", type=float, help="digress only (default 0.1)")
-    model.add_argument("--extra-features", choices=STRUCTURAL, default="none",
-                       help="structural/spectral features of the noisy graph (planned, only 'none' works yet)")
-    model.add_argument("--molecular-features", action="store_true", help="charge/valence/weight features (planned)")
+    model.add_argument("--extra-features", choices=STRUCTURAL, default="none", help="structural/spectral features of the noisy graph recomputed at every step t (default: none; "
+                            "DiGress reference code setup is: --extra-features all --molecular-features)")
+    model.add_argument("--molecular-features", action="store_true",
+                       help="charge/valency/molecular weight features of the noisy graphs")
     model.add_argument("--node-index-features", action="store_true",
                        help="one-hot node position; breaks permutation equivariance (ablation)")
 

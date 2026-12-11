@@ -19,7 +19,7 @@ from digress.config import (
 )
 from digress.features import FeatureConfig
 from digress.report.logger import RunLogger
-from digress.training.checkpoint import build_run, load_checkpoint, resolve_settings
+from digress.training.checkpoint import build_run, load_checkpoint, resolve_settings, features_conflict
 from digress.training.loop import TrainConfig, train, val_ts
 
 
@@ -68,6 +68,10 @@ def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=No
     cfg = _fill_defaults(cfg, model_type, settings["dataset"])
     if isinstance(features, dict):
         features = FeatureConfig.from_dict(features)
+    conflict = features_conflict(ckpt, features)
+    if conflict:
+        raise ValueError(f"run {run_name!r} uses extra features {conflict[0]}, not the requested {conflict[1]}; "
+                         "use a new run name")
     run = build_run(ckpt, cfg.lr, settings, model_type, hidden_dim=hidden_dim, n_layers=n_layers, dropout=dropout,
                     features=features)
     if run.start_step:

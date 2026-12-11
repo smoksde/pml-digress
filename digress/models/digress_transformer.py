@@ -5,7 +5,7 @@ the edge features (FiLM layer), the scores become the new edge features and y mo
 
 Without using node-index features every operation is permutation equivariant and the outputs permute with the inputs
 
-FOR NOW: NO STRUCTURAL/ SPECTRAL FEATURES
+extra feat. added, (eigenvector features `all` equiv. (up to sign and basis))
 
 """
 import math

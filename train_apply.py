@@ -4,7 +4,8 @@ New file train_apply.py
 like in task sheet, to dispatch training (with model selection on val loss) and returning predictions for the test data. E.g.
 
 from train_apply import train_apply
-    out = train_apply("digress", "qm9")                       # paper setting on QM9
+    out = train_apply("digress", "qm9")                       # paper setting on QM9 (no ExtraFeatures)
+    out = train_apply("digress", "qm9", extra_features="all, molecular_features=True")  #DiGress complete setup for QM9
     out = train_apply("digress", "qm9", transition="uniform") # noise-model comparison using uniform rather than default marginal
     out = train_apply("digress", "moses", subset_size=200_000, max_minutes=110) ....
 
