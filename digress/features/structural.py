@@ -40,8 +40,20 @@ def k_cycles(adj):
     c4 = _diag(A4) - d * (d - 1) - (A @ d.unsqueeze(-1)).sum(dim=-1)
     k4x, k4y = c4 / 2, c4.sum(dim=-1) / 8
 
-    triangles = _diag(A3)
-    c5 = _diag(A5) - 2 * triangles * d - (A @ triangles.unsqueeze(-1)).sum(dim=-1) + triangles
+    # fixed: not working properly (overcounting) for whenever two triangles at a node share an edge
+    # (for example K4 giving 6 per node)
+    #triangles = _diag(A3)
+    #c5 = _diag(A5) - 2 * triangles * d - (A @ triangles.unsqueeze(-1)).sum(dim=-1) + triangles
+    #k5x, k5y = c5 / 2, c5.sum(dim=-1) / 10
+
+    # following formula by authors' code
+    triangles = _diag(A3) / 2  # triangles through each node
+    edge_triangles = A2 * A    # (i, j): triangles containing edge i-j
+    c5 = (_diag(A5)
+          - 2 * (edge_triangles @ d.unsqueeze(-1)).squeeze(-1)
+          - 4 * d * triangles
+          - 2 * (A @ triangles.unsqueeze(-1)).squeeze(-1)
+          + 10 * triangles)
     k5x, k5y = c5 / 2, c5.sum(dim=-1) / 10
 
     t1 = _trace(A6)
