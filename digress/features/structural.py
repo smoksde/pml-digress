@@ -24,6 +24,8 @@ def _trace(M):
 
 def k_cycles(adj):
     """Node counts of 3, 4, 5-cycles (bs, n, 3) and graph counts of 3 to 6-cycles (bs, 4) (KNodeCycles)"""
+
+    # TODO: the 5-cycle formula is incorrect. fix later today before run on cluster.
     A = adj
     d = A.sum(dim=-1)
     A2 = A @ A
