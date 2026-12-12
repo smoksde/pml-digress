@@ -28,9 +28,23 @@ DATASET = "qm9"
 MAX_ATOMS = 9  # QM9 only; other datasets take it from their DatasetInfo
 NUM_EDGES = MAX_ATOMS * (MAX_ATOMS - 1) // 2
 QM9_SUBSET_SIZE = 50_000  # the Milestone 1 subset (--subset-size 50000); M2 default is the full dataset
-TRAIN_FRACTION = 0.9  # QM9: the rest is the test set, only for final evaluation
-VAL_FRACTION = 0.1  # QM9: share of the train part held out for validation / checkpoint selection
-MARGINAL_SAMPLE_SIZE = 2_000  # train molecules used to estimate the noise marginals
+
+#changing for M2, more similar to authors' code to make results more comparable, less restrictive filtering comp. to Milestone-1
+
+#TRAIN_FRACTION = 0.9  # QM9: the rest is the test set, only for final evaluation
+#VAL_FRACTION = 0.1  # QM9: share of the train part held out for validation / checkpoint selection
+# QM9: the rest (0.1) is the test set, only for final evaluation
+
+TRAIN_FRACTION = 0.8    # QM9: share of all molecules used for training
+VAL_FRACTION = 0.1      # QM9: share of all molecules held out for validation / checkpoint selection
+# -- Rest is reserved as held-out test set
+
+#changing M2 - more similar to authors' code to make results more comparable (preprocessing less restrictive)
+
+#MARGINAL_SAMPLE_SIZE = 2_000  # train molecules used to estimate the noise marginals
+MARGINAL_SAMPLE_SIZE = 100_000  # set to use (almost all samples from train set (~129k total QM9, 0.8 is > 100k)),
+# maybe make this just len(train) later
+
 QM9_TARGETS = {  # column in the PyG QM9 `y` tensor
     "mu": 0,
     "alpha": 1,

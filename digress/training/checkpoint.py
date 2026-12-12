@@ -27,7 +27,7 @@ from digress.config import (
     TRANSITION,
     WEIGHT_DECAY,
 )
-from digress.data.dataset import get_dataset
+from digress.data.dataset import EpochSampler, get_dataset
 from digress.data.marginals import bootstrap_stats
 from digress.diffusion.discrete import make_diffusions
 from digress.features import FeatureConfig
@@ -62,6 +62,7 @@ class Run:
     settings: dict = field(default_factory=dict)
     start_step: int = 0
     best_val: float = float("inf")
+    sampler: EpochSampler = None    # train batches; created by method train() for new run, and restored when resuming
 
     @property
     def info(self):
@@ -129,6 +130,7 @@ def save_checkpoint(path, run, step):
             **run.marginals,
             "step": step,
             "best_val": run.best_val,
+            "sampler": run.sampler.state_dict() if run.sampler is not None else None,
         },
         path,
     )
@@ -159,6 +161,8 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
               *make_diffusions(marginals, settings["transition"], settings["diffusion_steps"]), data, settings)
     if ckpt is not None:
         run.start_step, run.best_val = ckpt["step"], ckpt.get("best_val", float("inf"))
+        if ckpt.get("sampler"): # continue the interrupted epoch in the same order
+            run.sampler = EpochSampler(data.train_idx, **ckpt["sampler"])
     return run
 
 

@@ -31,7 +31,7 @@ from digress.config import (
     VAL_SIZE,
     VAL_T_BUCKETS,
 )
-from digress.data.dataset import subsample
+from digress.data.dataset import EpochSampler, subsample
 from digress.data.graphs import edge_vector_to_adj
 from digress.diffusion.sampling import generate
 from digress.evaluation.metrics import distribution_distances, evaluate, graph_histograms
@@ -68,8 +68,11 @@ def val_ts(T, buckets=VAL_T_BUCKETS):
 
 
 def train_step(run, batch_size, edge_weight, grad_clip):
-    batch = run.data.sample_batch(batch_size)
-    t = torch.randint(1, run.T + 1, (batch_size,), device=DEVICE)
+    #batch = run.data.sample_batch(batch_size)
+    #t = torch.randint(1, run.T + 1, (batch_size,), device=DEVICE)
+    batch = run.data.batch(run.sampler.next(batch_size))
+    n = batch[0].shape[0]  # last batch of epoch may be smaller than batch size
+    t = torch.randint(1, run.T + 1, (n,), device=DEVICE)
     loss, atom_loss, bond_loss = denoise_loss(run, batch, t, edge_weight)
     run.opt.zero_grad()
     loss.backward()
@@ -147,6 +150,8 @@ def train(run, run_dir, logger, cfg):
     ckpt_dir = run_dir / "checkpoints"
     val_idx = subsample(data.val_idx, cfg.val_size)
     train_eval_idx = subsample(data.train_idx, len(val_idx))
+    if run.sampler is None: # new run, or a checkpoint ckpt from before with without epoch-sampling and only steps: start at 0
+        run.sampler = EpochSampler(data.train_idx, cfg.seed)
     t_start = time.time()
     run.model.train()
     step = run.start_step

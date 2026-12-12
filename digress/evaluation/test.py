@@ -32,7 +32,8 @@ def evaluate_run(run, edge_weight, n_samples=EVAL_SAMPLES, max_test=TEST_EVAL_SI
         "per_entry_reference": reference, "marginal_floor": floor,
     }
     if distribution_metrics:
-        ref = [data.smiles[i] for i in subsample(data.test_idx, reference_size).tolist()]
+        #ref = [data.smiles[i] for i in subsample(data.test_idx, reference_size).tolist()]
+        ref = [data.smiles[i] for i in subsample(data.test_idx, reference_size).tolist() if data.smiles[i]] # reference smiles for dist. metrics skip None
         results["distribution"] = moses_metrics([s for s in smiles if s], ref)
     return results, (atoms, adj, mask), smiles
 

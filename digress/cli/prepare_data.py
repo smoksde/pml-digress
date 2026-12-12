@@ -23,7 +23,8 @@ def main():
     data = get_dataset(args.dataset, args.subset_size, args.aromatic)
     print(f"{cache_path(args.dataset, args.subset_size, args.aromatic)}: {len(data)} molecules "
           f"(train {len(data.train_idx)}, val {len(data.val_idx)}, test {len(data.test_idx)}), "
-          f"max {data.info.max_atoms} atoms, skipped {data.meta['skipped']}")
+          f"max {data.info.max_atoms} atoms, skipped {data.meta['skipped']}, "
+          f"{data.meta['invalid_graphs']} graphs rejected by RDKit (kept)")
 
 
 if __name__ == "__main__":
