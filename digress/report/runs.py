@@ -157,7 +157,8 @@ def denoising_recall(runs):
                         label=label if ls == "-" else None)
         ax.set(xlabel="diffusion step t", title=f"{part.capitalize()}: recall per class")
         ax.grid(True, axis="y")
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=min(len(classes), 4))
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=len(classes), handlelength=1.2,
+                  handletextpad=0.4, columnspacing=0.9)   # in class order 1 per
     axes[0].set(ylabel="recall", ylim=(0, 1.05))
     if len(tested) > 1:
         fig.suptitle("  ".join(f"{s}: {r['name']}" for s, r in zip(("solid", "dashed", "dotted"), tested)),
