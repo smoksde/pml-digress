@@ -91,25 +91,29 @@ DIGRESS_PRESETS = {
     },
 }
 
-# Training
-TRAIN_STEPS = 10_000
+# Training (switched to epochs from steps)
+TRAIN_EPOCHS = 100  # M1 models: 100 epochs default
 BATCH_SIZE = 256  # 256 for M1 models
 LEARNING_RATE = 1e-3  # M1 models (using Adam)
-# defaults for the DiGress model when --lr / --batch-size are not given (DiGress authors uses AdamW and lr 2e-4)
-DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 512}, "qm9h": {"lr": 2e-4, "batch_size": 512},
-                         "moses": {"lr": 2e-4, "batch_size": 256}}
+# defaults for the DiGress model when --lr / --batch-size are not given (DiGress authors uses AdamW and lr 2e-4), epochs
+# like in the reference implementation
+DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 512, "epochs": 1000},
+                         "qm9h": {"lr": 2e-4, "batch_size": 512, "epochs": 2000},
+                         "moses": {"lr": 2e-4, "batch_size": 256, "epochs": 300}}
 WEIGHT_DECAY = 1e-12  # DiGress authors AdamW default
 EDGE_LOSS_WEIGHT = 5.0  # DiGress paper
-GRAD_CLIP = 10.0 # same as in M1, maybe turn off later / change when using with normal Adam
+GRAD_CLIP = None # reference not clipping
 
-LOG_INTERVAL = 500  # train/val loss
-CHECKPOINT_INTERVAL = 200
-EVAL_INTERVAL = 1000  # /interval : sample quality: validity, uniqueness, novelty, distribution distances
+VAL_INTERVAL = 5  # epochs of val-loss pass
+SAMPLE_INTERVAL = 20  # epochs between sample-quality evals
+CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also saves mid-epoch
 EVAL_SAMPLES = 1000
-VAL_T_BUCKETS = 10  # val loss is also reported at this many fixed diffusion steps
-VAL_SIZE = 10_000  # cap on validation molecules per loss evaluation (MOSES validation set has ~176k)
-TEST_EVAL_SIZE = 10_000  # cap on test molecules for the test loss / denoising metrics
-REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and SNN/Frag/Scaf
+VAL_T_BUCKETS = 10  # val loss also reported at this many fixed diffusion steps
+# cap on validation molecules per loss evaluation; None = the whole val split, as the reference validates
+# (QM9: ~13k molecules here); MOSES val has 176k, so it stays capped (maybe uncapped later?)
+VAL_SIZE = {"qm9": None, "qm9h": None, "moses": 10_000}
+TEST_EVAL_SIZE = 10_000  # cap on test molecules for test loss / denoising metrics
+REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
 
 # Sampling
 NUM_SAMPLES = 100

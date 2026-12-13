@@ -16,14 +16,13 @@ Every argument except method and dataset has a default. Calling again with same 
 from digress.config import (
     DIFFUSION_STEPS,
     EDGE_LOSS_WEIGHT,
-    EVAL_INTERVAL,
     EVAL_SAMPLES,
     FINAL_SAMPLES,
     GRAD_CLIP,
     RANDOM_SEED,
+    SAMPLE_INTERVAL,
     TEST_EVAL_SIZE,
-    TRAIN_STEPS,
-    VAL_SIZE,
+    VAL_INTERVAL,
 )
 from digress.features import FeatureConfig
 from digress.models.registry import MODEL_REGISTRY
@@ -47,24 +46,24 @@ def _default_run_name(method, dataset, transition, features, aromatic, subset_si
 
 
 def train_apply(method="digress", dataset="qm9", *, run_name=None,
-                # data options
+                # data
                 subset_size=None, aromatic=False,
-                # diffusion options
+                # diffusion
                 diffusion_steps=DIFFUSION_STEPS, transition="marginal",
-                # model (for new runs only!)
+                # model (new runs only)
                 n_layers=None, hidden_dim=None, dropout=None,
                 extra_features="none", molecular_features=False, node_index_features=False,
-                # training options
-                steps=TRAIN_STEPS, batch_size=None, lr=None, edge_loss_weight=EDGE_LOSS_WEIGHT, grad_clip=GRAD_CLIP,
-                eval_interval=EVAL_INTERVAL, eval_samples=EVAL_SAMPLES, val_size=VAL_SIZE, max_minutes=None,
-                seed=RANDOM_SEED,
-                # evaluation options
+                # training (epochs / batch_size / lr / val_size = None: model and dataset defaults)
+                epochs=None, batch_size=None, lr=None, edge_loss_weight=EDGE_LOSS_WEIGHT, grad_clip=GRAD_CLIP,
+                val_interval=VAL_INTERVAL, sample_interval=SAMPLE_INTERVAL, eval_samples=EVAL_SAMPLES, val_size=None,
+                max_minutes=None, seed=RANDOM_SEED,
+                # evaluation
                 num_samples=None, max_test=TEST_EVAL_SIZE, distribution_metrics=True):
-    """Trains method on dataset and return predictions for its test split.
+    """Train `method` on `dataset` and return predictions for its test split.
 
     Returns a dict with
-      samples:   (atoms, adj, mask) of `num_samples` generated graphs (default values: 10k QM9 / 25k MOSES)
-      smiles:    their SMILES (relaxed validity, largest fragment; None = invalid) note: maybe even add the non-relaxed from milestone 1?
+      samples:   (atoms, adj, mask) of `num_samples` generated graphs (default: 10k QM9 / 25k MOSES, as in the paper)
+      smiles:    their SMILES (relaxed validity, largest fragment; None = invalid)
       metrics:   test loss (overall / per t), sample quality, distribution metrics (see digress.evaluation.test)
       denoising: per-noise-level clean-graph prediction metrics on the test graphs
       run_dir, finished (False if stopped by max_minutes; call again with the same run_name to continue)
@@ -79,15 +78,15 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
     features = FeatureConfig(extra_features, molecular_features, node_index_features)
     run_name = run_name or _default_run_name(method, dataset, transition, features, aromatic, subset_size,
                                              diffusion_steps, seed)
-    cfg = TrainConfig(steps=steps, batch_size=batch_size, lr=lr, seed=seed, edge_loss_weight=edge_loss_weight,
-                      grad_clip=grad_clip, eval_interval=eval_interval, eval_samples=eval_samples,
-                      val_size=val_size, max_minutes=max_minutes)
+    cfg = TrainConfig(epochs=epochs, batch_size=batch_size, lr=lr, seed=seed, edge_loss_weight=edge_loss_weight,
+                      grad_clip=grad_clip, val_interval=val_interval, sample_interval=sample_interval,
+                      eval_samples=eval_samples, val_size=val_size, max_minutes=max_minutes)
     _, run_dir, finished = run_training(
         run_name, cfg, model=method, dataset=dataset, subset_size=subset_size, aromatic=aromatic,
         diffusion_steps=diffusion_steps, transition=transition, hidden_dim=hidden_dim, n_layers=n_layers,
         dropout=dropout, features=features)
 
-    # model selection: checkpoint with the lowest validation loss
+    # model selection: the checkpoint with the lowest validation loss
     _, best = load_run(run_dir / "checkpoints" / "best.pt")
     num_samples = num_samples or FINAL_SAMPLES[dataset]
     results, samples, smiles = evaluate_run(best, edge_loss_weight, num_samples, max_test, distribution_metrics)
@@ -103,11 +102,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="train_apply from the command line (all other args: defaults)")
     parser.add_argument("--method", default="digress", choices=METHODS)
     parser.add_argument("--dataset", default="qm9", choices=("qm9", "qm9h", "moses"))
-    parser.add_argument("--steps", type=int, default=TRAIN_STEPS)
+    parser.add_argument("--epochs", type=int, help="default: per model and dataset (digress: as in the reference)")
     parser.add_argument("--transition", default="marginal", choices=("marginal", "uniform"))
     parser.add_argument("--subset-size", type=int)
     parser.add_argument("--max-minutes", type=float)
     args = parser.parse_args()
-    out = train_apply(args.method, args.dataset, steps=args.steps, transition=args.transition,
+    out = train_apply(args.method, args.dataset, epochs=args.epochs, transition=args.transition,
                       subset_size=args.subset_size, max_minutes=args.max_minutes)
     print(json.dumps({k: v for k, v in out["metrics"].items() if k != "denoising"}, indent=2, default=str))

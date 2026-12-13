@@ -33,8 +33,18 @@ def load_run(path, label=None):
             "test": json.loads(test.read_text()) if test.exists() else None}
 
 
+def _xkey(rows):
+    return "step" if rows and "epoch" not in rows[0] else "epoch"
+
+
+def _xlabel(runs, table):
+    keys = {_xkey(run[table]) for run in runs if run[table]}
+    return " / ".join(sorted(keys)) or "epoch"
+
+
 def _col(rows, key):
-    return [r["step"] for r in rows if key in r], [r[key] for r in rows if key in r]
+    x = _xkey(rows)
+    return [r[x] for r in rows if key in r], [r[key] for r in rows if key in r]
 
 
 def _colors(runs):
@@ -51,7 +61,7 @@ def loss_curves(runs):
             ax.plot(*_col(run["metrics"], f"train_eval_{part}"), color=color, ls="--")
             ax.plot(*_col(run["metrics"], f"val_{part}"), color=color, label=run["name"])
     for ax, title in zip(axes, ("Total loss", "Atom loss", "Bond loss")):
-        ax.set(title=title, xlabel="step")
+        ax.set(title=title, xlabel=_xlabel(runs, "metrics"))
         ax.grid(True, axis="y")
     axes[0].legend(title="solid: val\ndashed: train (fixed noise)\nfaint: train (running)")
     fig.tight_layout()
@@ -80,7 +90,7 @@ def sample_quality(runs):
         if key in SHARES:
             ax.set_ylim(0, 1.05)
         if i >= 6:
-            ax.set_xlabel("step")
+            ax.set_xlabel(_xlabel(runs, "samples"))
     if len(runs) > 1:
         axes.flat[0].legend()
     fig.tight_layout()

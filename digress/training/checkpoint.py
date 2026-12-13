@@ -60,7 +60,7 @@ class Run:
     bond_diffusion: object
     data: object
     settings: dict = field(default_factory=dict)
-    start_step: int = 0
+    start_epoch: int = 0    # 0 for new run
     best_val: float = float("inf")
     sampler: EpochSampler = None    # train batches; created by method train() for new run, and restored when resuming
 
@@ -116,8 +116,10 @@ def load_checkpoint(path):
         return None
     return torch.load(path, map_location=DEVICE, weights_only=False)
 
+def is_step_based(ckpt):
+    return ckpt is not None and "epoch" not in ckpt and "step" in ckpt
 
-def save_checkpoint(path, run, step):
+def save_checkpoint(path, run, epoch, logger_window=None):
     torch.save(
         {
             "model": run.model.state_dict(),
@@ -128,12 +130,14 @@ def save_checkpoint(path, run, step):
             "y_std": run.data.y_std,
             "optimizer": run.opt.state_dict(),
             **run.marginals,
-            "step": step,
+            "epoch": epoch,
             "best_val": run.best_val,
             "sampler": run.sampler.state_dict() if run.sampler is not None else None,
+            "logger_window": logger_window,
         },
         path,
     )
+
 
 
 def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layers=None, dropout=None, features=None):
@@ -159,9 +163,9 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
         marginals = dict(zip(MARGINAL_KEYS, bootstrap_stats(data)))
     run = Run(model, opt, model_config, marginals,
               *make_diffusions(marginals, settings["transition"], settings["diffusion_steps"]), data, settings)
-    if ckpt is not None:
-        run.start_step, run.best_val = ckpt["step"], ckpt.get("best_val", float("inf"))
-        if ckpt.get("sampler"): # continue the interrupted epoch in the same order
+    if ckpt is not None:  # step-based checkpoints still load for evaluation. api refuses to resume them
+        run.start_epoch, run.best_val = ckpt.get("epoch", 0), ckpt.get("best_val", float("inf"))
+        if ckpt.get("sampler"):  # continue interrupted epoch in same order
             run.sampler = EpochSampler(data.train_idx, **ckpt["sampler"])
     return run
 

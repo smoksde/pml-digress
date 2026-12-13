@@ -40,10 +40,12 @@ def main():
     edge_weight = _edge_weight(run_dir, args.edge_loss_weight)
     results, (atoms, adj, mask), smiles = evaluate_run(run, edge_weight, args.n, args.max_test,
                                                        not args.no_distribution, args.reference_size)
-    results = {"checkpoint": str(args.checkpoint), "step": ckpt["step"], "best_val_loss": ckpt.get("best_val"),
-               **results}
+    # epoch based checkpoints store completed num epochs
+    position = {"epoch": ckpt["epoch"]} if "epoch" in ckpt else {"step": ckpt.get("step")}
+    results = {"checkpoint": str(args.checkpoint), **position, "best_val_loss": ckpt.get("best_val"), **results}
 
-    print(f"checkpoint step {results['step']}  |  val loss {results['best_val_loss']:.4f}  |  test loss "
+    where = " ".join(f"{k} {v}" for k, v in position.items())
+    print(f"checkpoint {where}  |  val loss {results['best_val_loss']:.4f}  |  test loss "
           f"{results['test_loss']:.4f} (atom {results['test_atom']:.4f}, bond {results['test_bond']:.4f})  on "
           f"{results['n_test_evaluated']} test molecules")
     print("test loss by t: " + "  ".join(f"{k.removeprefix('test_')} {v:.3f}" for k, v in results.items()

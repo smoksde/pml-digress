@@ -16,10 +16,12 @@ from digress.config import (
     LEARNING_RATE,
     REFERENCE_SIZE,
     RUNS_DIR,
+    TRAIN_EPOCHS,
+    VAL_SIZE,
 )
 from digress.features import FeatureConfig
 from digress.report.logger import RunLogger
-from digress.training.checkpoint import build_run, load_checkpoint, resolve_settings, features_conflict
+from digress.training.checkpoint import build_run, features_conflict, is_step_based, load_checkpoint, resolve_settings
 from digress.training.loop import TrainConfig, train, val_ts
 
 
@@ -31,14 +33,17 @@ def run_description(run, run_name, cfg):
             "test_molecules": len(data.test_idx), "reference_size": REFERENCE_SIZE,
             "parameters": sum(p.numel() for p in run.model.parameters()),
             "train_bonds_per_mol": (data.edge_vecs[data.train_idx[:20_000]] > 0).sum(1).float().mean().item(),
-            "resumed_from_step": run.start_step}
+            "resumed_from_epoch": run.start_epoch}
 
 
 def _fill_defaults(cfg, model_type, dataset):
     preset = DIGRESS_TRAIN_PRESETS[dataset] if model_type == "digress" else {"lr": LEARNING_RATE,
-                                                                             "batch_size": BATCH_SIZE}
+                                                                             "batch_size": BATCH_SIZE,
+                                                                             "epochs": TRAIN_EPOCHS}
     return replace(cfg, lr=preset["lr"] if cfg.lr is None else cfg.lr,
-                   batch_size=preset["batch_size"] if cfg.batch_size is None else cfg.batch_size)
+                   batch_size=preset["batch_size"] if cfg.batch_size is None else cfg.batch_size,
+                   epochs=preset["epochs"] if cfg.epochs is None else cfg.epochs,
+                   val_size=VAL_SIZE[dataset] if cfg.val_size is None else cfg.val_size)
 
 
 def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=None, aromatic=None,
@@ -47,6 +52,8 @@ def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=No
     """
     Trains or resumes outputs/runs/<run_name>. Arguments left None take the checkpoint's value when
     resuming and defaults otherwise; cfg.lr/cfg.batch_size = None take the model/dataset presets.
+
+    Runs of former step-based loop cannot be resumed!
 
     Model args (model, hidden_dim, n_layers, dropout, features) only apply to new runs.
     Returns (run, run_dir, finished)
@@ -58,6 +65,10 @@ def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=No
     torch.manual_seed(cfg.seed)
 
     ckpt = load_checkpoint(run_dir / "checkpoints" / "last.pt")
+    if is_step_based(ckpt):
+        raise ValueError(f"run {run_name!r} was trained by the former step-based loop (checkpoint at step "
+                         f"{ckpt['step']}); it can still be evaluated, but training continues in epochs: use a new "
+                         "run name")
     model_type = ckpt["model_config"]["type"] if ckpt is not None else (model or DEFAULT_MODEL)
     if ckpt is not None and model not in (None, model_type):
         raise ValueError(f"run {run_name!r} uses model {model_type!r}; use a new run name for {model!r}")
@@ -74,10 +85,13 @@ def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=No
                          "use a new run name")
     run = build_run(ckpt, cfg.lr, settings, model_type, hidden_dim=hidden_dim, n_layers=n_layers, dropout=dropout,
                     features=features)
-    if run.start_step:
-        print(f"resuming {run_name} from step {run.start_step}/{cfg.steps}", flush=True)
+    if run.sampler is not None:
+        position = f", {run.sampler.position}/{len(run.data.train_idx)} molecules into the next" \
+            if run.sampler.position and not run.sampler.epoch_done else ""
+        print(f"resuming {run_name} after epoch {run.start_epoch}/{cfg.epochs}{position}", flush=True)
 
-    logger = RunLogger(run_dir, run.start_step, val_ts(run.T), run.info)
+    logger = RunLogger(run_dir, run.start_epoch, val_ts(run.T), run.info)
+    logger.load_window_state(ckpt.get("logger_window") if ckpt is not None else None)
     logger.write_config(run_description(run, run_name, cfg))
     finished = train(run, run_dir, logger, cfg)
     return run, run_dir, finished

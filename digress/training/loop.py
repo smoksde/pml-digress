@@ -20,15 +20,13 @@ from digress.config import (
     CHECKPOINT_INTERVAL,
     DEVICE,
     EDGE_LOSS_WEIGHT,
-    EVAL_INTERVAL,
     EVAL_SAMPLES,
     GRAD_CLIP,
     LEARNING_RATE,
-    LOG_INTERVAL,
     RANDOM_SEED,
     REFERENCE_SIZE,
-    TRAIN_STEPS,
-    VAL_SIZE,
+    SAMPLE_INTERVAL,
+    VAL_INTERVAL,
     VAL_T_BUCKETS,
 )
 from digress.data.dataset import EpochSampler, subsample
@@ -44,18 +42,18 @@ from digress.training.loss import denoise_loss
 class TrainConfig:
     """Args of a training call which are not part of the run itself (i.e. may change between runs)"""
 
-    steps: int = TRAIN_STEPS
+    epochs: int = None
     batch_size: int = BATCH_SIZE
     lr: float = LEARNING_RATE
     seed: int = RANDOM_SEED
     edge_loss_weight: float = EDGE_LOSS_WEIGHT
-    grad_clip: float = GRAD_CLIP  # 0 is off/ no clipping
-    log_interval: int = LOG_INTERVAL
-    eval_interval: int = EVAL_INTERVAL
-    checkpoint_interval: int = CHECKPOINT_INTERVAL
+    grad_clip: float = GRAD_CLIP
+    val_interval: int = VAL_INTERVAL
+    sample_interval: int = SAMPLE_INTERVAL  # sample quality
+    checkpoint_interval: int = CHECKPOINT_INTERVAL  # last.pt
     eval_samples: int = EVAL_SAMPLES
-    val_size: int = VAL_SIZE  # cap on molecules per validation-loss pass
-    max_minutes: float = None  # stop early and save last.pt after this much time. resubmit to resume
+    val_size: int = None  # cap on molecules per validation-loss pass; None or 0 = the whole val split
+    max_minutes: float = None  # stop cleanly (saving last.pt, mid-epoch) after this much wall time
     ema_decay: float = 0.0  # placeholder, not yet added.
 
     def __post_init__(self):
@@ -140,39 +138,56 @@ def sample_quality(run, n=EVAL_SAMPLES, ref_idx=None):
     return scores, (atoms.cpu(), adj.cpu(), mask.cpu())
 
 
-def is_due(step, interval, num_steps):
-    return step % interval == 0 or step == num_steps
+def is_due(epoch, interval, num_epochs):
+    return epoch % interval == 0 or epoch == num_epochs
 
 
 def train(run, run_dir, logger, cfg):
-    # Training until cfg.steps or cfg.max_minutes; Returns True if all steps done
+    """Trains until cfg.epochs epochs are complete or cfg.max_minutes ran out. Epochs are counted from 1.
+    A run resumed from a mid-epoch checkpoint first finishes the epoch in the same batch order. Returns True if
+    all epochs were done."""
     data = run.data
     ckpt_dir = run_dir / "checkpoints"
-    val_idx = subsample(data.val_idx, cfg.val_size)
+    val_idx = subsample(data.val_idx, cfg.val_size or None)
     train_eval_idx = subsample(data.train_idx, len(val_idx))
-    if run.sampler is None: # new run, or a checkpoint ckpt from before with without epoch-sampling and only steps: start at 0
+    if run.sampler is None:  # new run
         run.sampler = EpochSampler(data.train_idx, cfg.seed)
     t_start = time.time()
     run.model.train()
-    step = run.start_step
-    for step in range(run.start_step + 1, cfg.steps + 1):
-        step_start = time.time()
-        logger.add_train_step(train_step(run, cfg.batch_size, cfg.edge_loss_weight, cfg.grad_clip),
-                              time.time() - step_start)
 
-        if is_due(step, cfg.log_interval, cfg.steps):
+    def out_of_time():
+        return cfg.max_minutes is not None and (time.time() - t_start) / 60 > cfg.max_minutes
+
+    def stop_message(where):
+        print(f"stopping {where} after {cfg.max_minutes} min ({run.sampler.completed_epochs}/{cfg.epochs} epochs "
+              "complete); resubmit to resume", flush=True)
+        return False
+
+    for epoch in range(run.sampler.completed_epochs + 1, cfg.epochs + 1):
+        while True:  # the first next() of an epoch starts it.
+            step_start = time.perf_counter()
+            logger.add_train_step(train_step(run, cfg.batch_size, cfg.edge_loss_weight, cfg.grad_clip),
+                                  time.perf_counter() - step_start)
+            if run.sampler.epoch_done:
+                break
+            if out_of_time():  # mid-epoch: keep sampler position and epoch's running train loss
+                save_checkpoint(ckpt_dir / "last.pt", run, run.sampler.completed_epochs, logger.window_state())
+                return stop_message(f"during epoch {epoch}")
+        assert run.sampler.completed_epochs == epoch, (run.sampler.state_dict(), epoch)
+
+        val_losses = val_per_t = train_eval = None
+        if is_due(epoch, cfg.val_interval, cfg.epochs):
             val_losses, val_per_t = split_loss(run, cfg.edge_loss_weight, val_idx, "val")
             train_eval, _ = split_loss(run, cfg.edge_loss_weight, train_eval_idx, "train_eval", by_t=False)
-            logger.log_metrics(step, cfg.steps, val_losses, val_per_t, train_eval, lr=run.opt.param_groups[0]["lr"])
-            if val_losses[0] < run.best_val:
-                run.best_val = val_losses[0]
-                save_checkpoint(ckpt_dir / "best.pt", run, step)
-        if is_due(step, cfg.eval_interval, cfg.steps):
-            logger.log_samples(step, *sample_quality(run, cfg.eval_samples))
-        out_of_time = cfg.max_minutes is not None and (time.time() - t_start) / 60 > cfg.max_minutes
-        if is_due(step, cfg.checkpoint_interval, cfg.steps) or out_of_time:
-            save_checkpoint(ckpt_dir / "last.pt", run, step)
-        if out_of_time:
-            print(f"stopping at step {step}/{cfg.steps} after {cfg.max_minutes} min; resubmit to resume", flush=True)
-            return False
-    return step >= cfg.steps
+        logger.log_epoch(epoch, cfg.epochs, run.opt.param_groups[0]["lr"], val_losses, val_per_t, train_eval)
+        if val_losses is not None and val_losses[0] < run.best_val:
+            run.best_val = val_losses[0]
+            save_checkpoint(ckpt_dir / "best.pt", run, epoch)
+        if is_due(epoch, cfg.sample_interval, cfg.epochs):
+            logger.log_samples(epoch, *sample_quality(run, cfg.eval_samples))
+        late = out_of_time()
+        if is_due(epoch, cfg.checkpoint_interval, cfg.epochs) or late:
+            save_checkpoint(ckpt_dir / "last.pt", run, epoch)
+        if late and epoch < cfg.epochs:
+            return stop_message(f"after epoch {epoch}")
+    return run.sampler.completed_epochs >= cfg.epochs

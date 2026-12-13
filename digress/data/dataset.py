@@ -347,11 +347,21 @@ class EpochSampler:
      from PyG with: shuffle=True, drop_last=False): every epoch uses a new random order of all indices, each index
     used exactly once per epoch (no replacement!).
     The order of epoch e depends only on (seed, e), so state_dict() is enough to resume exactly
-    where training stopped, even with a different batch sizes (2h jobs, continuation...)"""
+    where training stopped, even with a different batch sizes (2h jobs, continuation...)
+    epoch is 0-index epoch, updated with the first next() once epoch is used up; epoch_done and completed_epoch
+    let train loop know limits"""
 
     def __init__(self, idx, seed=RANDOM_SEED, epoch=0, position=0):
         self.idx, self.seed, self.epoch, self.position = idx, seed, epoch, position
         self._order = None
+
+    @property
+    def epoch_done(self):
+        return self.position >= len(self.idx)
+
+    @property
+    def completed_epochs(self):
+        return self.epoch + int(self.epoch_done)
 
     def _epoch_order(self):
         if self._order is None:
