@@ -70,7 +70,7 @@ def build_parser():
     tr.add_argument("--eval-samples", type=int, default=EVAL_SAMPLES)
     tr.add_argument("--val-size", type=int,
                     help="cap on molecules per validation-loss pass; 0 = whole val split "
-                         "(default: whole split for qm9 / qm9h, 10000 for moses)")
+                         "(default: whole split for qm9 / qm9h and moses, like in reference).")
     tr.add_argument("--max-minutes", type=float,
                     help="save last.pt (also mid-epoch) and exit after this wall time (SLURM limit)")
     tr.add_argument("--ema-decay", type=float, default=0.0, help="reserved; EMA is not implemented yet")

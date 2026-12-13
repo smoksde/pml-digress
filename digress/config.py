@@ -110,8 +110,8 @@ CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also save
 EVAL_SAMPLES = 1000
 VAL_T_BUCKETS = 10  # val loss also reported at this many fixed diffusion steps
 # cap on validation molecules per loss evaluation; None = the whole val split, as the reference validates
-# (QM9: ~13k molecules here); MOSES val has 176k, so it stays capped (maybe uncapped later?)
-VAL_SIZE = {"qm9": None, "qm9h": None, "moses": 10_000}
+# (QM9: ~13k molecules here); MOSES val has ~176k
+VAL_SIZE = {"qm9": None, "qm9h": None, "moses": None}
 TEST_EVAL_SIZE = 10_000  # cap on test molecules for test loss / denoising metrics
 REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
 
