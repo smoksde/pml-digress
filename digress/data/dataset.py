@@ -122,7 +122,7 @@ def _process_sdf(args):
     """Like _process_smiles method above: a graph RDKit rejects is kept(!), with -->> None <<-- for its SMILES."""
     mol, info = args
     RDLogger.DisableLog("rdApp.*")
-    record, reason = sdf_heavy_atom_record(mol, info)
+    record, reason = sdf_graph_record(mol, info)    # forgot to change this call.
     if record is None:
         return None, reason, None, None
     graph_mol = graph_molecule(record, info)
