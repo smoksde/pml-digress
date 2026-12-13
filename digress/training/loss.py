@@ -5,7 +5,7 @@ changes: class counts from run.info, label normalization from run.data
 import torch.nn.functional as F
 
 from digress.config import DEVICE
-from digress.data.graphs import edge_mask_from_nodes
+from digress.data.graphs import edge_mask_from_nodes, trim_padding
 from digress.diffusion.discrete import noise_graph
 from digress.models.conditioning import normalize
 
@@ -24,7 +24,10 @@ def compute_loss(atom_logits, bond_logits, atoms0, bonds0, node_mask, edge_mask,
 
 
 def predict(run, batch, t):
-    atoms0, mask0, bonds0, y0 = (None if v is None else v.to(DEVICE) for v in batch)
+    atoms0, mask0, bonds0, y0 = batch
+    if getattr(run.model, "pads_to_batch_max", False):
+        atoms0, mask0, bonds0 = trim_padding(atoms0, mask0, bonds0)
+    atoms0, mask0, bonds0, y0 = (None if v is None else v.to(DEVICE) for v in (atoms0, mask0, bonds0, y0))
     X0 = F.one_hot(atoms0, run.info.num_atom_types).float()
     E0 = F.one_hot(bonds0, run.info.num_bond_types).float()
     X, E = noise_graph(X0, E0, mask0, t, run.atom_diffusion, run.bond_diffusion)

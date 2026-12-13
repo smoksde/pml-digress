@@ -1,5 +1,6 @@
 """Molecular features of the noisy graphs.
 (see src/diffusion/extra_features_molecular.py of DiGress author's code)
+batches padded to largest graph as in reference, every padding node counts as first node type of dataset (qm9-> C)
 """
 import torch
 import torch.nn as nn

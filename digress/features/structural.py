@@ -2,8 +2,8 @@
 Inputs: E (bs, n, n, de) one-hot noisy bonds with zero rows on the diagonal / padding,
         node_mask (bs, n) bool.
 Analogous to author's code (see in /src/diffusion/extra_features.py of original DiGress reference implementation).
-Using float64.
-Graphs are padded to `max_atoms` and not the max per batch.
+Using float64 (no assertions as in reference implementation by authors)
+Graphs are padded not to `max_atoms` but the max per batch.
 """
 import torch
 

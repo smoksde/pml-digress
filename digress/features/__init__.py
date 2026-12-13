@@ -90,23 +90,18 @@ class ExtraFeatures(nn.Module):
         return dx, de, dy
 
     def forward(self, X, E, node_mask):
-        """
-        X: (bs, n, dx) one-hot noisy atoms,
-        E: (bs, n, n, de) one-hot noisy bonds (zero rows = padding / diagonal),
-        node_mask: (bs, n) bool.
-
-        Returns extra (bs, n, dx'), (bs, n, n, de'), (bs, dy') tensors in X's dtype, in the order
-        node_index, structural, molecular
-        """
+        """X: (bs, n, dx) one-hot noisy atoms, E: (bs, n, n, de) one-hot noisy bonds (zero rows = padding / diagonal),
+        node_mask: (bs, n) bool. Returns extra (bs, n, dx'), (bs, n, n, de'), (bs, dy') tensors in X's dtype, in the
+        order node_index, structural, molecular."""
         bs, n = node_mask.shape
         dtype = X.dtype
         xs, ys = [], []
-        # features are inputs, not trainable; computed in full precision even if the model later runs under autocast
+        # computed in full precision even if the model later runs under autocast (bf16 later?)
         with torch.no_grad(), torch.autocast(device_type=X.device.type, enabled=False):
             Xf, Ef = X.float(), E.float()
-            if self.config.node_index:
-                eye = torch.eye(n, device=X.device, dtype=Xf.dtype)
-                xs.append(eye.expand(bs, n, n) * node_mask.unsqueeze(-1))
+            if self.config.node_index:  # always max_atoms channels also for batches padded to fewer nodes!
+                eye = torch.eye(n, self.info.max_atoms, device=X.device, dtype=Xf.dtype)
+                xs.append(eye.expand(bs, -1, -1) * node_mask.unsqueeze(-1))
             if self.structural is not None:
                 x_s, y_s = self.structural(Ef, node_mask)
                 xs.append(x_s)

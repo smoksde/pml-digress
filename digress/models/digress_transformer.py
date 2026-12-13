@@ -7,6 +7,8 @@ Without using node-index features every operation is permutation equivariant and
 
 extra feat. added, (eigenvector features `all` equiv. (up to sign and basis))
 
+batches are padded to their largest graph, as the reference's to_dense_batch does
+
 """
 import math
 
@@ -239,12 +241,13 @@ class DiGressTransformer(nn.Module):
     """
 
     needs_info = True
+    pads_to_batch_max = True
 
     def __init__(self, num_nodes, num_edges, num_node_classes, num_edge_classes, *, info, diffusion_steps, n_layers,
                  hidden_mlp_dims, hidden_dims, dropout=0.1, y_dim=0, features=None):
         super().__init__()
         self.num_nodes, self.y_dim, self.T = num_nodes, y_dim, diffusion_steps
-        self.register_buffer("triu", torch.triu_indices(num_nodes, num_nodes, offset=1), persistent=False)
+        self._triu = {}  # (n, device) -> upper-triangle indices of an n node graph
         self.features = ExtraFeatures(FeatureConfig.from_dict(features), info)
         fx, fe, fy = self.features.dims
         self.net = GraphTransformer(
@@ -253,9 +256,19 @@ class DiGressTransformer(nn.Module):
             hidden_mlp_dims=hidden_mlp_dims, hidden_dims=hidden_dims,
             output_dims={"X": num_node_classes, "E": num_edge_classes, "y": 0}, dropout=dropout)
 
+    def triu(self, n, device):
+        key = (n, device)
+        if key not in self._triu:
+            self._triu[key] = torch.triu_indices(n, n, offset=1, device=device)
+        return self._triu[key]
+
     def forward(self, X, E, y, t):
-        i, j = self.triu
-        bs, n = X.shape[0], self.num_nodes
+        bs, n = X.shape[:2]
+        if n > self.num_nodes or E.shape[1] != n * (n - 1) // 2:
+            raise ValueError(
+                f"expected at most {self.num_nodes} nodes and n (n - 1) / 2 edges, got X {tuple(X.shape)}, "
+                f"E {tuple(E.shape)}")
+        i, j = self.triu(n, X.device)
         node_mask = X.abs().sum(-1) > 0
         E_dense = E.new_zeros(bs, n, n, E.shape[-1])
         E_dense[:, i, j] = E
