@@ -15,6 +15,7 @@ load_for_sampling() replaced by load_run() taking a path as argument, returning 
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import torch
 
@@ -112,6 +113,7 @@ def make_optimizer(model, name, lr, weight_decay):
 
 
 def load_checkpoint(path):
+    path = Path(path)   # if cli passes path as str
     if not path.exists():
         return None
     return torch.load(path, map_location=DEVICE, weights_only=False)

@@ -12,7 +12,7 @@ import torch
 from digress.data.info import get_info
 from digress.evaluation.metrics import failure_breakdown
 from digress.report.molecules import show
-from digress.report.style import FULL_WIDTH, HALF_WIDTH, INK_2, MUTED, SERIES, figure
+from digress.report.style import CLASS_COLORS, FULL_WIDTH, HALF_WIDTH, INK_2, MUTED, SERIES, figure
 from digress.report.tables import Table
 
 
@@ -127,24 +127,37 @@ def test_loss_by_t(runs):
 
 
 def _recall_panels(info):
-    # recall of every non-background class, bond types except "none", atom types except carbon (predominantz)
-    return (("bonds", info.bond_labels[1:]), ("atoms", info.atom_list[1:]))
+    """(part, [(class index, label)]) per panel. Every bond type except "none", every atom type
+    (H included for qm9h !)."""
+    return (("bonds", list(enumerate(info.bond_labels))[1:]), ("atoms", list(enumerate(info.atom_list))))
 
+def _recall_curve(bins, part, i):
+    """Recall of class i per t-bin; NaN (gap) where test molecules had no entry of that class.
+    Results written before `support` was recorded are plotted as they are"""
+    curve = []
+    for b in bins.values():
+        support = b[part].get("support")
+        curve.append(b[part]["recall"][i] if support is None or support[i] > 0 else float("nan"))
+    return curve
 
 def denoising_recall(runs):
     tested = _tested(runs, "denoising")
     if not tested:
         return None
-    fig, axes = figure(FULL_WIDTH, 2.1, 1, 2, sharey=True)
-    for ax, (part, labels) in zip(axes, _recall_panels(tested[0]["info"])):
+    panels = _recall_panels(tested[0]["info"])
+    if max(len(classes) for _, classes in panels) > len(CLASS_COLORS):
+        raise ValueError(f"denoising_recall: more classes than the {len(CLASS_COLORS)} colors of CLASS_COLORS")
+    fig, axes = figure(FULL_WIDTH, 2.4, 1, 2, sharey=True)
+    for ax, (part, classes) in zip(axes, panels):
         for run, ls in zip(tested, ("-", "--", ":")):
             bins = run["test"]["denoising"]
             mids = [sum(int(x) for x in k[1:].split("-")) / 2 for k in bins]
-            for i, (label, color) in enumerate(zip(labels, SERIES), start=1):
-                ax.plot(mids, [b[part]["recall"][i] for b in bins.values()], color=color, ls=ls, marker="o", label=label if ls == "-" else None)
+            for (i, label), color in zip(classes, CLASS_COLORS):
+                ax.plot(mids, _recall_curve(bins, part, i), color=color, ls=ls, marker="o",
+                        label=label if ls == "-" else None)
         ax.set(xlabel="diffusion step t", title=f"{part.capitalize()}: recall per class")
         ax.grid(True, axis="y")
-        ax.legend()
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=min(len(classes), 4))
     axes[0].set(ylabel="recall", ylim=(0, 1.05))
     if len(tested) > 1:
         fig.suptitle("  ".join(f"{s}: {r['name']}" for s, r in zip(("solid", "dashed", "dotted"), tested)),

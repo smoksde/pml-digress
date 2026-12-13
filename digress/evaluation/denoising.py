@@ -25,7 +25,8 @@ def class_metrics(cm):
     f1 = 2 * precision * recall / (precision + recall).clamp(min=1e-12)
     present = cm.sum(1) > 0
     return {"accuracy": (cm.diag().sum() / cm.sum()).item(), "balanced_accuracy": recall[present].mean().item(),
-            "macro_f1": f1[present].mean().item(), "recall": recall.tolist()}
+            "macro_f1": f1[present].mean().item(), "recall": recall.tolist(),
+            "support": cm.sum(1).tolist()}  # true entries per class; recall is 0 where 0
 
 
 def denoising_metrics(run, idx, batch_size=500):
