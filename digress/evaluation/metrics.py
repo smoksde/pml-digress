@@ -22,9 +22,11 @@ def _sanitized(mol):
     except Exception:
         return None
 
+_KEEP_H = Chem.SmilesParserParams()
+_KEEP_H.removeHs = False  # explicit H stay
 
 def _flat(smiles):
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(smiles, _KEEP_H)
     return smiles if mol is None else flat_smiles(mol)
 
 

@@ -77,6 +77,12 @@ DIGRESS_PRESETS = {
         "hidden_dims": {"dx": 256, "de": 64, "dy": 64, "n_head": 8, "dim_ffX": 256, "dim_ffE": 128, "dim_ffy": 128},
         "dropout": 0.1,
     },
+    "qm9h": {   #qm9h_with_h.yaml condig from DiGress authors' reference: 7 layers,
+        "n_layers": 7,
+        "hidden_mlp_dims": {"X": 256, "E": 128, "y": 128},
+        "hidden_dims": {"dx": 256, "de": 64, "dy": 64, "n_head": 8, "dim_ffX": 256, "dim_ffE": 128, "dim_ffy": 128},
+        "dropout": 0.1,
+    },
     "moses": {
         "n_layers": 12,
         "hidden_mlp_dims": {"X": 256, "E": 128, "y": 256},
@@ -90,7 +96,8 @@ TRAIN_STEPS = 10_000
 BATCH_SIZE = 256  # 256 for M1 models
 LEARNING_RATE = 1e-3  # M1 models (using Adam)
 # defaults for the DiGress model when --lr / --batch-size are not given (DiGress authors uses AdamW and lr 2e-4)
-DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 512}, "moses": {"lr": 2e-4, "batch_size": 256}}
+DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 512}, "qm9h": {"lr": 2e-4, "batch_size": 512},
+                         "moses": {"lr": 2e-4, "batch_size": 256}}
 WEIGHT_DECAY = 1e-12  # DiGress authors AdamW default
 EDGE_LOSS_WEIGHT = 5.0  # DiGress paper
 GRAD_CLIP = 10.0 # same as in M1, maybe turn off later / change when using with normal Adam
@@ -107,7 +114,7 @@ REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and SNN/
 # Sampling
 NUM_SAMPLES = 100
 SAMPLE_BATCH_SIZE = 512  # graphs are denoised in parallel
-FINAL_SAMPLES = {"qm9": 1_000, "moses": 2_500}  # eval size (smaller for now, paper uses qm9 10k and MOSES 25k)
+FINAL_SAMPLES = {"qm9": 1_000, "qm9h": 1_000, "moses": 2_500}  # eval size (smaller for now, paper uses qm9 10k and MOSES 25k)
 
 # Valence-heuristic baseline
 HEURISTIC_P_UPGRADE = 0.3

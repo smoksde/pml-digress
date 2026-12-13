@@ -14,7 +14,7 @@ from digress.data.info import DATASETS
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", choices=sorted(DATASETS), default="moses")
-    parser.add_argument("--subset-size", type=int, help="QM9 only (MOSES subsets are always views of full cache)")
+    parser.add_argument("--subset-size", type=int, help="QM9 (qm9/qm9h) only (MOSES subsets are always views of full cache)")
     parser.add_argument("--aromatic", action="store_true", help="aromatic bonds as an additional edge class")
     parser.add_argument("--workers", type=int, default=os.cpu_count(), help="RDKit worker processes")
     args = parser.parse_args()

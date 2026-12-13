@@ -102,7 +102,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="train_apply from the command line (all other args: defaults)")
     parser.add_argument("--method", default="digress", choices=METHODS)
-    parser.add_argument("--dataset", default="qm9", choices=("qm9", "moses"))
+    parser.add_argument("--dataset", default="qm9", choices=("qm9", "qm9h", "moses"))
     parser.add_argument("--steps", type=int, default=TRAIN_STEPS)
     parser.add_argument("--transition", default="marginal", choices=("marginal", "uniform"))
     parser.add_argument("--subset-size", type=int)

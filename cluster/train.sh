@@ -12,7 +12,10 @@
 #       cluster/train.sh digress_qm9 digress --dataset qm9 \ 
 #       [--steps 100000 --max-minutes 115 ] new arg --dataset \
 #       and --max-minutes for ending before partition end
-#   For question of efficiently re-train once new samples become availabel? 
+#   QM9 with explicit hydrogens (29 atoms max, 7 layers by default):
+#   sbatch --account=<account> --job-name=digress_qm9h \
+#   cluster/train.sh digress_qm9h digress --dataset qm9h --steps 100000 --max-minutes 110
+#   For question of efficiently re-train once new samples become available?
 #       --> resubmit with the same run name resumes from `last.pt`
 # MOSES dataset: build the cache once with cluster/prepare_data.sh before the training, either on repo root or maybe /home/space/datasets/ ?
 set -e

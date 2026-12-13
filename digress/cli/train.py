@@ -29,9 +29,10 @@ def build_parser():
     parser.add_argument("--run-name", required=True, help="folder under outputs/runs/; reuse it to resume")
 
     run = parser.add_argument_group("run settings (fixed once a run exists)")
-    run.add_argument("--dataset", choices=sorted(DATASETS), help="default: qm9")
+    run.add_argument("--dataset", choices=sorted(DATASETS), help="default: qm9 (heavy atoms only); "
+                                                                 "qm9h with explicit hydrogens")
     run.add_argument("--subset-size", type=int,
-                     help="QM9: first N usable molecules (50000 = Milestone-1 data); MOSES: N train molecules")
+                     help="QM9 (qm9/qm9h): first N usable molecules (50000 = Milestone-1 data); MOSES: N train molecules")
     run.add_argument("--aromatic", action="store_true", default=None,
                      help="keep aromatic bonds as a 5th edge class (default: kekulize)")
     run.add_argument("--diffusion-steps", type=int, help="T (default 500)")
@@ -54,7 +55,7 @@ def build_parser():
     tr = parser.add_argument_group("training")
     tr.add_argument("--steps", type=int, default=TRAIN_STEPS)
     tr.add_argument("--lr", type=float, help="default: 2e-4 for digress, 1e-3 otherwise")
-    tr.add_argument("--batch-size", type=int, help="default: 512 (digress, qm9) / 256 (digress, moses) / 256 (M1)")
+    tr.add_argument("--batch-size", type=int, help="default: 512 (digress, qm9, qm9h) / 256 (digress, moses) / 256 (M1)")
     tr.add_argument("--seed", type=int, default=RANDOM_SEED)
     tr.add_argument("--edge-loss-weight", type=float, default=EDGE_LOSS_WEIGHT)
     tr.add_argument("--grad-clip", type=float, default=GRAD_CLIP, help="max gradient norm; 0 = off")

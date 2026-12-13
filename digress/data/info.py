@@ -22,6 +22,16 @@ class DatasetInfo:
     max_atoms: int
     max_weight: float
     aromatic: bool = False  # True: aromatic bonds are a separate edge class/type
+    source: str = None  #raw data dataset is built from --> (qm9h: QM9 files)
+
+    @property
+    def raw(self):
+        return self.source or self.name
+
+    @property
+    def explicit_h(self):
+        """Explicit hydrogens: hydrogens are graph nodes (atom type "H") instead of being implicit"""
+        return "H" in self.atom_list
 
     @property
     def key(self):
@@ -64,6 +74,17 @@ QM9 = DatasetInfo(
     max_weight=150.0,
 )
 
+QM9H = DatasetInfo(
+name="qm9h",
+    atom_list=("H", "C", "N", "O", "F"),    # with H for explicit hydrogen
+    max_valence=(1, 4, 3, 2, 1),
+    default_valence=(1, 4, 3, 2, 1),
+    atom_weights=(1.0, 12.0, 14.0, 16.0, 19.0),
+    max_atoms=29,
+    max_weight=390.0,
+    source="qm9",
+)
+
 MOSES = DatasetInfo(
     name="moses",
     atom_list=("C", "N", "S", "O", "F", "Cl", "Br"),
@@ -74,7 +95,7 @@ MOSES = DatasetInfo(
     max_weight=350.0,
 )
 
-DATASETS = {"qm9": QM9, "moses": MOSES}
+DATASETS = {"qm9": QM9, "qm9h": QM9H, "moses": MOSES}
 
 
 def get_info(name, aromatic=False):

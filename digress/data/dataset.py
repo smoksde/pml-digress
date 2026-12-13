@@ -86,21 +86,16 @@ def _process_smiles(args):
 #    with Pool(workers) as pool:
 #        yield from pool.imap(_process_smiles, jobs, chunksize=2000)
 
-def sdf_heavy_atom_record(mol, info=QM9):
-    """Heavy atom graph of unsanitized gdb9.sdf molecule, built just as in DiGress (authors' reference impl.).
-    Builds QM9 without hydrogens.
-    See/src/datasets/qm9_dataset.py in reference impl.: elements and bonds exactly as written in the file, H atoms and their
-    bonds dropped, formal charges ignored, no chemical validity check.
-    Returns the record or None plus a reason."""
-    heavy = [a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() != 1]
-    if len(heavy) > info.max_atoms:
+def sdf_graph_record(mol, info=QM9):
+    kept = [a.GetIdx() for a in mol.GetAtoms() if info.explicit_h or a.GetAtomicNum() != 1]
+    if len(kept) > info.max_atoms:
         return None, "too_many_atoms"
-    symbols = [mol.GetAtomWithIdx(i).GetSymbol() for i in heavy]
+    symbols = [mol.GetAtomWithIdx(i).GetSymbol() for i in kept]
     if any(s not in info.atom_list for s in symbols):
         return None, "unsupported_element"
-    new = {old: k for k, old in enumerate(heavy)}
+    new = {old: k for k, old in enumerate(kept)}
     atoms = np.zeros(info.max_atoms, dtype=np.uint8)
-    atoms[: len(heavy)] = [info.atom_list.index(s) for s in symbols]
+    atoms[: len(kept)] = [info.atom_list.index(s) for s in symbols]
     edges = np.zeros(info.num_edges, dtype=np.uint8)
     for bond in mol.GetBonds():
         i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
@@ -110,11 +105,9 @@ def sdf_heavy_atom_record(mol, info=QM9):
             return None, "unsupported_bond"
         i, j = sorted((new[i], new[j]))
         edges[edge_position(i, j, info.max_atoms)] = info.bond_types.index(bond.GetBondType()) + 1
-    return (atoms, len(heavy), edges), None
+    return (atoms, len(kept), edges), None
 
 def graph_molecule(record, info=QM9):
-    """Sanitized RDKit molecule of a record under 'relaxed' construction (-> neutral atoms, +1 on an N/O/S atom with
-    one bond too many), or None if RDKit rejects it."""
     atoms, n, edges = record
     mask = torch.arange(info.max_atoms) < n
     adj = edge_vector_to_adj(torch.from_numpy(edges).long()[None], info.max_atoms)[0]
@@ -257,7 +250,7 @@ def _split_indices(n, train_fraction=TRAIN_FRACTION, val_fraction=VAL_FRACTION, 
 #    }
 
 def _build_qm9(info, subset_size, workers):
-    """QM9 without hydrogens, closer to way authors' reference builds it. Shuffle with the
+    """QM9 without / with explicit hydrogens, closer to way authors' reference builds it. Shuffle with the
     seed, drop duplicate graphs, random 80/10/10 split now rather than old 81/9/10. subset_size keeps first N
     molecules of the shuffle.
     Graphs RDKit rejects are kept with None as their SMILES."""
@@ -300,7 +293,7 @@ def _build_moses(info, workers):
 
 
 def cache_path(name, subset_size=None, aromatic=False):
-    sub = f"_sub{subset_size}" if (subset_size and name == "qm9") else ""  # MOSES --subset_size gives view of full /cache file
+    sub = f"_sub{subset_size}" if (subset_size and get_info(name).raw == "qm9") else "" #MOSES subset not sep. cache, qm9 get seperate one
     return CACHE_DIR / f"{name}{sub}{'_arom' if aromatic else ''}_cache.pt"
 
 
@@ -327,7 +320,7 @@ def load_cache(name="qm9", subset_size=None, aromatic=False, workers=DATA_WORKER
             return cache
     info = get_info(name, aromatic)
     print(f"building dataset cache {path} ...", flush=True)
-    cache = _build_qm9(info, subset_size, workers) if name == "qm9" else _build_moses(info, workers)
+    cache = _build_qm9(info, subset_size, workers) if info.raw == "qm9" else _build_moses(info, workers)
     cache.update(version=CACHE_VERSION, name=name, aromatic=bool(aromatic))
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     torch.save(cache, path)
@@ -423,7 +416,7 @@ class GraphDataset:
 
 @lru_cache(maxsize=None)
 def get_dataset(name="qm9", subset_size=None, aromatic=False, label_property=None):
-    """--subset_size: QM9 -> first N shuffle (seeded), each has own cache now;
+    """--subset_size: QM9 (qm9, qm9h) -> first N shuffle (seeded), each has own cache now;
                       MOSES -> seeded subset of official train split (val/test split stay complete; evaluation caps them separately)
     """
     info = get_info(name, aromatic)
