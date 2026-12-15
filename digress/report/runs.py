@@ -11,6 +11,7 @@ import torch
 
 from digress.data.info import get_info
 from digress.evaluation.metrics import failure_breakdown
+from digress.report.logger import renamed_old_columns
 from digress.report.molecules import show
 from digress.report.style import CLASS_COLORS, FULL_WIDTH, HALF_WIDTH, INK_2, MUTED, SERIES, figure
 from digress.report.tables import Table
@@ -23,14 +24,15 @@ def load_run(path, label=None):
         if not (path / name).exists():
             return []
         with open(path / name) as f:
-            return [{k: float(v) for k, v in r.items() if v != ""} for r in csv.DictReader(f)]
+            return [{k: float(v) for k, v in renamed_old_columns(r).items() if v != ""} for r in csv.DictReader(f)]
 
+    # loss names of older versions (val_loss, val_t*, test_loss, ...) are read as their _ce names
     test = path / "test_results.json"
     config = json.loads((path / "config.json").read_text())
     info = get_info(config.get("dataset", "qm9"), config.get("aromatic", False))  # M1 configs: QM9
     return {"dir": path, "name": label or path.name, "config": config, "info": info,
             "metrics": rows("metrics.csv"), "samples": rows("samples.csv"),
-            "test": json.loads(test.read_text()) if test.exists() else None}
+            "test": renamed_old_columns(json.loads(test.read_text())) if test.exists() else None}
 
 
 def _xkey(rows):
@@ -54,16 +56,26 @@ def _colors(runs):
 
 
 def loss_curves(runs):
-    fig, axes = figure(FULL_WIDTH, 2.0, 1, 3, sharex=True)
+    fig, axes = figure(FULL_WIDTH, 2.0, 1, 4, sharex=True)
     for run, color in zip(runs, _colors(runs)):
-        for ax, part in zip(axes, ("loss", "atom", "bond")):
-            ax.plot(*_col(run["metrics"], f"train_{part}"), color=color, lw=1.0, alpha=0.45)
-            ax.plot(*_col(run["metrics"], f"train_eval_{part}"), color=color, ls="--")
-            ax.plot(*_col(run["metrics"], f"val_{part}"), color=color, label=run["name"])
-    for ax, title in zip(axes, ("Total loss", "Atom loss", "Bond loss")):
+        for ax, part in zip(axes[:3], ("loss", "atom", "bond")):
+            ax.plot(*_col(run["metrics"], f"train_{part}_ce"), color=color, lw=1.0, alpha=0.45)
+            # train_eval pass switched off (digress.training.loop); older runs still have the column    #deativated/ commented out, maybe remove later
+            # ax.plot(*_col(run["metrics"], f"train_eval_{part}_ce"), color=color, ls="--")
+            ax.plot(*_col(run["metrics"], f"val_{part}_ce"), color=color, label=run["name"])
+        rows = [r for r in run["metrics"] if "val_nll" in r]
+        full = [r for r in rows if r.get("val_full", 1)]
+        subset = [r for r in rows if not r.get("val_full", 1)]
+        axes[3].plot(*_col(full, "val_nll"), color=color, marker="o", ms=2)
+        if subset:
+            axes[3].plot(*_col(subset, "val_nll"), color=color, ls="none", marker="o", ms=2, alpha=0.3)
+    titles = ("Total loss (CE)", "Atom loss (CE)", "Bond loss (CE)", "Val NLL (nats / molecule)")
+    for ax, title in zip(axes, titles):
         ax.set(title=title, xlabel=_xlabel(runs, "metrics"))
         ax.grid(True, axis="y")
-    axes[0].legend(title="solid: val\ndashed: train (fixed noise)\nfaint: train (running)")
+    axes[0].legend(title="solid: val\nfaint: train (running)")
+    axes[3].text(0.98, 0.98, "faint: val subset", transform=axes[3].transAxes, ha="right", va="top", fontsize=6,
+                 color=INK_2)
     fig.tight_layout()
     return fig
 
@@ -108,19 +120,24 @@ def _test_samples(run):
 def _tested(runs, key):
     return [r for r in runs if r["test"] and key in r["test"]]
 
+def _test_ts(run):
+    """Diffusion steps of a run's test CE by t (each run its own, the levels changed between the versions)!"""
+    return [int(k[1:]) for k in run["test"]["per_entry_reference"] if f"test_{k}_ce" in run["test"]]
+
 
 def test_loss_by_t(runs):
     tested = _tested(runs, "per_entry_reference")
     if not tested:
         return None
     ref = tested[0]["test"]
-    ts = [int(k[1:]) for k in ref["per_entry_reference"]]
     fig, ax = figure(HALF_WIDTH * 1.2, 2.2)
     for run, color in zip(tested, _colors(tested)):
-        ax.plot(ts, [run["test"][f"test_t{t}"] for t in ts], color=color, marker="o", label=run["name"])
-    ax.plot(ts, list(ref["per_entry_reference"].values()), color=INK_2, lw=1.0, ls="--", label="per-entry only")
+        ts = _test_ts(run)
+        ax.plot(ts, [run["test"][f"test_t{t}_ce"] for t in ts], color=color, marker="o", label=run["name"])
+    ax.plot([int(k[1:]) for k in ref["per_entry_reference"]], list(ref["per_entry_reference"].values()), color=INK_2,
+            lw=1.0, ls="--", label="per-entry only")
     ax.axhline(ref["marginal_floor"], color=MUTED, lw=1, ls=":", label="predict marginals")
-    ax.set(xlabel="diffusion step t (higher = noisier)", ylabel="test loss")
+    ax.set(xlabel="diffusion step t (higher = noisier)", ylabel="test loss (CE)")
     ax.grid(True, axis="y")
     ax.legend()
     return fig
@@ -200,15 +217,22 @@ def load_baselines(path):
 COMPARISON = (("validity", "Valid"), ("novelty", "Novel"), ("vun", "VUN"), ("tv_atom_types", "TV atoms"),
               ("tv_bond_types", "TV bonds"), ("tv_valence", "TV valence"))
 
+def _fmt(value, digits=3):
+    return "-" if value is None else f"{value:.{digits}f}"
+
 
 def comparison_table(runs, baselines=None):
-    rows = [(run["name"], f"{run['test']['test_loss']:.3f}", *(f"{run['test']['samples'][k]:.3f}" for k, _ in COMPARISON))
-            for run in runs if run["test"]]
+    tested = [run for run in runs if run["test"]]
+    rows = [(run["name"], _fmt(run["test"].get("test_loss_ce")), _fmt(run["test"].get("test_nll"), 2),
+             *(f"{run['test']['samples'][k]:.3f}" for k, _ in COMPARISON)) for run in tested]
     if baselines and baselines["reference"] == "test":
-        rows += [(b["name"], "-", *(f"{b[k]:.3f}" for k, _ in COMPARISON)) for b in baselines["baselines"].values()]
+        rows += [(b["name"], "-", "-", *(f"{b[k]:.3f}" for k, _ in COMPARISON)) for b in baselines["baselines"].values()]
     if not rows:
         return None
-    return Table("test_comparison", "Sample quality on the test split, 1,000 samples per generator.",
-                 ("Generator", "Test loss", *(label for _, label in COMPARISON)), rows,
-                 ("Models use the checkpoint with the lowest validation loss. VUN: valid, connected, unique and novel; "
-                  "TV: total variation distance to the test molecules (0 = identical).",))
+    sizes = sorted({run["test"]["samples"]["n"] for run in tested} | ({baselines["n"]} if baselines else set()))
+    n_text = " / ".join(f"{n:,}" for n in sizes)
+    return Table("test_comparison", f"Sample quality on the test split, {n_text} samples per generator.",
+                 ("Generator", "Test CE", "Test NLL", *(label for _, label in COMPARISON)), rows,
+                 ("Models use their final weights (last.pt), as the reference tests after training. Test CE: training "
+                  "loss; test NLL: variational bound, nats per molecule. VUN: valid, connected, unique and novel; TV: "
+                  "total variation distance to the test molecules (0 = identical).",))

@@ -17,7 +17,9 @@ COLUMNS = ("valid_connected", "validity", "uniqueness", "novelty", "vun",
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", type=int, default=EVAL_SAMPLES, help="molecules to sample per baseline")
+    parser.add_argument("-n", type=int,
+                        help="molecules to sample per baseline (default: as during training, "
+                             + ", ".join(f"{k} {v}" for k, v in EVAL_SAMPLES.items()) + ")")
     parser.add_argument("--ref", choices=("test", "val"), default="test", help="reference molecules for the TV distances")
     parser.add_argument("--seed", type=int, default=RANDOM_SEED)
     parser.add_argument("--out", type=Path, help="default: outputs/baselines/<dataset>")
@@ -26,6 +28,7 @@ def main():
     args = parser.parse_args()
 
     data = dataset_from_args(args)
+    args.n = EVAL_SAMPLES[data.info.name] if args.n is None else args.n  # info.name: no _arom suffix
     args.out = args.out or baselines_dir(data)
     # same statistics a training run uses for its noise, so baselines and model start from identical frequencies
     marginals = dict(zip(MARGINAL_KEYS, bootstrap_stats(data)))

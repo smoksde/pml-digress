@@ -4,6 +4,7 @@ changes: logs relaxed validity, uses a run's info.
 
 import csv
 import json
+import re
 import time
 
 import torch
@@ -28,21 +29,35 @@ SAMPLE_FIELDS = [
     "tv_valence",
 ]
 
+# loss names written before the _ce / _nll suffixes existed: train_loss, val_atom, val_t100, test_bond, ... (for
+# supporting prior runs)
+_OLD_CE_NAME = re.compile(r"^(?:(?:train|train_eval|val|test)_(?:loss|atom|bond)|(?:val|test)_t\d+)$")
+
+def renamed_old_columns(row):
+    """Row or test_results dict with the CE names of older versions renamed to their _ce names."""
+    return {(f"{k}_ce" if _OLD_CE_NAME.match(k) else k): v for k, v in row.items()}
+
+NLL_COLUMNS = ("nll", "X_kl_nll", "E_kl_nll", "X_logp_nll", "E_logp_nll", "log_pN_nll", "kl_prior_nll")
 
 def metric_fields(val_ts):
-    """One row per epoch. Validation columns (train_eval_*, val_*) are empty on epochs without validation (val intervall)"""
+    """One row per epoch.
+     The validation columns are empty on epochs without validation. Loss columns end in _ce
+    (training loss: cross-entropy of the clean-graph prediction, bonds weighted) or _nll , the variational bound on
+    -log p(G), nat. units (nats) per molecule, as in the reference's val/epoch_NLL; refer digress.training.nll)
+    val_full: 1 = whole val split (those epochs rank the checkpoints), 0 = the fixed val subset."""
     return [
         "epoch",
-        "train_loss",
-        "train_atom",
-        "train_bond",
-        "train_eval_loss",
-        "train_eval_atom",
-        "train_eval_bond",
-        "val_loss",
-        "val_atom",
-        "val_bond",
-        *(f"val_t{t}" for t in val_ts),
+        "train_loss_ce",
+        "train_atom_ce",
+        "train_bond_ce",
+        # train_eval pass switched off (see digress.training.loop):
+        # "train_eval_loss_ce", "train_eval_atom_ce", "train_eval_bond_ce",
+        "val_loss_ce",
+        "val_atom_ce",
+        "val_bond_ce",
+        *(f"val_t{t}_ce" for t in val_ts),
+        *(f"val_{c}" for c in NLL_COLUMNS),
+        "val_full",
         "grad_norm",
         "lr",
         "steps_per_sec",
@@ -58,17 +73,18 @@ class CsvLog:
         rows = []
         if path.exists():
             with open(path) as f:
-                rows = [  # rows without epoch are dropped
-                    r for r in csv.DictReader(f) if r.get("epoch") and int(r["epoch"]) <= keep_until_epoch
+                rows = [  # rows without an epoch are dropped
+                    renamed_old_columns(r) for r in csv.DictReader(f)
+                    if r.get("epoch") and int(r["epoch"]) <= keep_until_epoch
                 ]
         with open(path, "w", newline="") as f:
-            writer = csv.DictWriter(f, fields)
+            writer = csv.DictWriter(f, fields, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
 
     def write(self, row):
         with open(self.path, "a", newline="") as f:
-            csv.DictWriter(f, self.fields).writerow(
+            csv.DictWriter(f, self.fields, extrasaction="ignore").writerow(
                 {k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in row.items()}
             )
 
@@ -107,13 +123,13 @@ class RunLogger:
         self.train_time += seconds
         self.steps += 1
 
-    def log_epoch(self, epoch, num_epochs, lr, val_losses=None, val_per_t=None, train_eval=None):
+    def log_epoch(self, epoch, num_epochs, lr, val=None):
         train_loss, train_atom, train_bond, grad = (self.sums / self.steps).tolist()
         row = {
             "epoch": epoch,
-            "train_loss": train_loss,
-            "train_atom": train_atom,
-            "train_bond": train_bond,
+            "train_loss_ce": train_loss,
+            "train_atom_ce": train_atom,
+            "train_bond_ce": train_bond,
             "grad_norm": grad,
             "lr": lr,
             "steps_per_sec": self.steps / max(self.train_time, 1e-9),
@@ -124,12 +140,11 @@ class RunLogger:
             ),
             "elapsed_min": (time.time() - self.t0) / 60,
         }
-        line = f"epoch {epoch}/{num_epochs}  train {train_loss:.4f}  grad {grad:.2f}"
-        if val_losses is not None:
-            row.update(dict(zip(("train_eval_loss", "train_eval_atom", "train_eval_bond"), train_eval)))
-            row.update(dict(zip(("val_loss", "val_atom", "val_bond"), val_losses)))
-            row.update(val_per_t)
-            line += f"  train (fixed) {train_eval[0]:.4f}  val {val_losses[0]:.4f}"
+        line = f"epoch {epoch}/{num_epochs}  train CE {train_loss:.4f}  grad {grad:.2f}"
+        if val is not None:
+            row.update(val)
+            line += (f"  |  val CE {val['val_loss_ce']:.4f}  |  val NLL {val['val_nll']:.2f}"
+                     + ("" if val.get("val_full", 1) else " (val subset)"))
         self.metrics.write(row)
         print(line, flush=True)
         self._reset_window()

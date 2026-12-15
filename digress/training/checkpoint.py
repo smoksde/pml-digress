@@ -36,6 +36,9 @@ from digress.models.registry import create_model, new_model_config
 
 MARGINAL_KEYS = ("atom_marginal", "bond_marginal", "atom_count_dist")
 
+SELECTION = "val_nll"  # what the epoch checkpoints are ranked by (earlier runs: val CE, kept as best.pt)
+
+# settings that define a run and are stored in its checkpoint, a resumed run must not change them
 SETTING_KEYS = ("dataset", "subset_size", "aromatic", "label_property", "diffusion_steps", "transition", "optimizer",
                 "weight_decay")
 # Milestone 1 settings
@@ -62,7 +65,9 @@ class Run:
     data: object
     settings: dict = field(default_factory=dict)
     start_epoch: int = 0    # 0 for new run
-    best_val: float = float("inf")
+    # (val NLL, epoch) of the epoch_XXXX.pt checkpoints kept the best first (training.loop.update_top_k)
+    top_k: list = field(default_factory=list)
+    last_full_val: tuple = None  # (val NLL, epoch) of the last validation on the whole val split
     sampler: EpochSampler = None    # train batches; created by method train() for new run, and restored when resuming
 
     @property
@@ -133,7 +138,11 @@ def save_checkpoint(path, run, epoch, logger_window=None):
             "optimizer": run.opt.state_dict(),
             **run.marginals,
             "epoch": epoch,
-            "best_val": run.best_val,
+            "selection": SELECTION,
+            "top_k": [list(entry) for entry in run.top_k],
+            # val NLL of the last full validation up to this checkpoint and its epoch (None before the first one)
+            "val_nll": run.last_full_val[0] if run.last_full_val else None,
+            "val_nll_epoch": run.last_full_val[1] if run.last_full_val else None,
             "sampler": run.sampler.state_dict() if run.sampler is not None else None,
             "logger_window": logger_window,
         },
@@ -166,7 +175,12 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
     run = Run(model, opt, model_config, marginals,
               *make_diffusions(marginals, settings["transition"], settings["diffusion_steps"]), data, settings)
     if ckpt is not None:  # step-based checkpoints still load for evaluation. api refuses to resume them
-        run.start_epoch, run.best_val = ckpt.get("epoch", 0), ckpt.get("best_val", float("inf"))
+        run.start_epoch = ckpt.get("epoch", 0)
+        # checkpoints of runs that ranked by val CE (best.pt, no "selection") start an empty val-NLL ranking
+        if ckpt.get("selection") == SELECTION:
+            run.top_k = [tuple(entry) for entry in ckpt.get("top_k", [])]
+            if ckpt.get("val_nll") is not None:
+                run.last_full_val = (ckpt["val_nll"], ckpt["val_nll_epoch"])
         if ckpt.get("sampler"):  # continue interrupted epoch in same order
             run.sampler = EpochSampler(data.train_idx, **ckpt["sampler"])
     return run

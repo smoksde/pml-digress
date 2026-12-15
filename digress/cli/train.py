@@ -5,12 +5,14 @@ import argparse
 
 from digress.config import (
     CHECKPOINT_INTERVAL,
+    CHECKPOINT_TOP_K,
     EDGE_LOSS_WEIGHT,
     EVAL_SAMPLES,
     GRAD_CLIP,
     RANDOM_SEED,
     SAMPLE_INTERVAL,
     VAL_INTERVAL,
+    VAL_SIZE,
 )
 from digress.data.info import DATASETS
 from digress.diffusion.discrete import TRANSITIONS
@@ -56,21 +58,27 @@ def build_parser():
                     help="total epochs of the run; a resumed run trains until this many epochs are complete "
                          "(default: digress 1000 (qm9) / 2000 (qm9h) / 300 (moses) as in the reference, 100 (M1))")
     tr.add_argument("--lr", type=float, help="default: 2e-4 for digress, 1e-3 otherwise")
-    tr.add_argument("--batch-size", type=int, help="default: 512 (digress, qm9 / qm9h) / 256 (digress, moses) / 256 (M1)")
+    tr.add_argument("--batch-size", type=int,
+                    help="default: digress 1024 (qm9) / 512 (qm9h) / 256 (moses) as in the reference; 256 (M1)")
     tr.add_argument("--seed", type=int, default=RANDOM_SEED)
     tr.add_argument("--edge-loss-weight", type=float, default=EDGE_LOSS_WEIGHT)
     tr.add_argument("--grad-clip", type=float, default=GRAD_CLIP,
                     help="max gradient norm; default / 0: off, as in the reference")
-    tr.add_argument("--val-interval", type=int, default=VAL_INTERVAL,
-                    help=f"epochs between validation-loss passes and best.pt updates (default {VAL_INTERVAL})")
-    tr.add_argument("--sample-interval", type=int, default=SAMPLE_INTERVAL,
-                    help=f"epochs between sample-quality evaluations (default {SAMPLE_INTERVAL})")
+    tr.add_argument("--val-interval", type=int,
+                    help=f"epochs between validation passes (val CE and val NLL; default {VAL_INTERVAL}). Validations "
+                         f"on the whole val split rank the {CHECKPOINT_TOP_K} epoch_XXXX.pt checkpoints by val NLL")
+    tr.add_argument("--sample-interval", type=int,
+                    help="epochs between sample-quality evaluations (default per dataset: "
+                         + ", ".join(f"{k} {v}" for k, v in SAMPLE_INTERVAL.items()) + ")")
     tr.add_argument("--checkpoint-interval", type=int, default=CHECKPOINT_INTERVAL,
                     help=f"epochs between last.pt saves (default {CHECKPOINT_INTERVAL})")
-    tr.add_argument("--eval-samples", type=int, default=EVAL_SAMPLES)
+    tr.add_argument("--eval-samples", type=int,
+                    help="molecules per sample-quality evaluation (default as the reference's samples_to_generate: "
+                         + ", ".join(f"{k} {v}" for k, v in EVAL_SAMPLES.items()) + ")")
     tr.add_argument("--val-size", type=int,
-                    help="cap on molecules per validation-loss pass; 0 = whole val split "
-                         "(default: whole split for qm9 / qm9h and moses, like in reference).")
+                    help="cap on val molecules (a fixed seeded subset) on epochs without sampling; sampling epochs and "
+                         "the last epoch always use the whole split; 0 = always the whole split (default per dataset: "
+                         + ", ".join(f"{k} {v or 'whole split'}" for k, v in VAL_SIZE.items()) + ")")
     tr.add_argument("--max-minutes", type=float,
                     help="save last.pt (also mid-epoch) and exit after this wall time (SLURM limit)")
     tr.add_argument("--ema-decay", type=float, default=0.0, help="reserved; EMA is not implemented yet")
@@ -93,3 +101,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

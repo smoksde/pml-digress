@@ -16,13 +16,10 @@ Every argument except method and dataset has a default. Calling again with same 
 from digress.config import (
     DIFFUSION_STEPS,
     EDGE_LOSS_WEIGHT,
-    EVAL_SAMPLES,
     FINAL_SAMPLES,
     GRAD_CLIP,
     RANDOM_SEED,
-    SAMPLE_INTERVAL,
     TEST_EVAL_SIZE,
-    VAL_INTERVAL,
 )
 from digress.features import FeatureConfig
 from digress.models.registry import MODEL_REGISTRY
@@ -55,7 +52,7 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
                 extra_features="none", molecular_features=False, node_index_features=False,
                 # training (epochs / batch_size / lr / val_size = None: model and dataset defaults)
                 epochs=None, batch_size=None, lr=None, edge_loss_weight=EDGE_LOSS_WEIGHT, grad_clip=GRAD_CLIP,
-                val_interval=VAL_INTERVAL, sample_interval=SAMPLE_INTERVAL, eval_samples=EVAL_SAMPLES, val_size=None,
+                val_interval=None, sample_interval=None, eval_samples=None, val_size=None,
                 max_minutes=None, seed=RANDOM_SEED,
                 # evaluation
                 num_samples=None, max_test=TEST_EVAL_SIZE, distribution_metrics=True):
@@ -64,7 +61,7 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
     Returns a dict with
       samples:   (atoms, adj, mask) of `num_samples` generated graphs (default: 10k QM9 / 25k MOSES, as in the paper)
       smiles:    their SMILES (relaxed validity, largest fragment; None = invalid)
-      metrics:   test loss (overall / per t), sample quality, distribution metrics (see digress.evaluation.test)
+      metrics:   test CE (overall / per t), test NLL, sample quality, distribution metrics (digress.evaluation.test)
       denoising: per-noise-level clean-graph prediction metrics on the test graphs
       run_dir, finished (False if stopped by max_minutes; call again with the same run_name to continue)
     """
@@ -86,10 +83,10 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
         diffusion_steps=diffusion_steps, transition=transition, hidden_dim=hidden_dim, n_layers=n_layers,
         dropout=dropout, features=features)
 
-    # model selection: the checkpoint with the lowest validation loss
-    _, best = load_run(run_dir / "checkpoints" / "best.pt")
+    # final weights as the reference's trainer.test(model) after fit
+    _, final = load_run(run_dir / "checkpoints" / "last.pt")
     num_samples = num_samples or FINAL_SAMPLES[dataset]
-    results, samples, smiles = evaluate_run(best, edge_loss_weight, num_samples, max_test, distribution_metrics)
+    results, samples, smiles = evaluate_run(final, edge_loss_weight, num_samples, max_test, distribution_metrics)
     save_samples(run_dir / "train_apply_samples.pt", *samples, smiles)
     return {"samples": samples, "smiles": smiles, "metrics": results, "denoising": results["denoising"],
             "run_dir": run_dir, "finished": finished}

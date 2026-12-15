@@ -13,10 +13,13 @@ from digress.config import (
     BATCH_SIZE,
     DEFAULT_MODEL,
     DIGRESS_TRAIN_PRESETS,
+    EVAL_SAMPLES,
     LEARNING_RATE,
     REFERENCE_SIZE,
     RUNS_DIR,
+    SAMPLE_INTERVAL,
     TRAIN_EPOCHS,
+    VAL_INTERVAL,
     VAL_SIZE,
 )
 from digress.features import FeatureConfig
@@ -43,14 +46,17 @@ def _fill_defaults(cfg, model_type, dataset):
     return replace(cfg, lr=preset["lr"] if cfg.lr is None else cfg.lr,
                    batch_size=preset["batch_size"] if cfg.batch_size is None else cfg.batch_size,
                    epochs=preset["epochs"] if cfg.epochs is None else cfg.epochs,
-                   val_size=VAL_SIZE[dataset] if cfg.val_size is None else cfg.val_size)
+                   val_size=VAL_SIZE[dataset] if cfg.val_size is None else cfg.val_size,
+                   val_interval=VAL_INTERVAL if cfg.val_interval is None else cfg.val_interval,
+                   sample_interval=SAMPLE_INTERVAL[dataset] if cfg.sample_interval is None else cfg.sample_interval,
+                   eval_samples=EVAL_SAMPLES[dataset] if cfg.eval_samples is None else cfg.eval_samples)
 
 
 def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=None, aromatic=None,
                  diffusion_steps=None, transition=None, optimizer=None, weight_decay=None, hidden_dim=None,
                  n_layers=None, dropout=None, features=None, runs_dir=RUNS_DIR):
     """
-    Trains or resumes outputs/runs/<run_name>. Arguments left None take the checkpoint's value when
+    Trains or resumes outputs/runs/<run_name>. cfg fields left None take the checkpoint's values when
     resuming and defaults otherwise; cfg.lr/cfg.batch_size = None take the model/dataset presets.
 
     Runs of former step-based loop cannot be resumed!

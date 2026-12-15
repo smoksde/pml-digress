@@ -6,11 +6,12 @@ import argparse
 import json
 from pathlib import Path
 
-from digress.config import EDGE_LOSS_WEIGHT, EVAL_SAMPLES, REFERENCE_SIZE, TEST_EVAL_SIZE
+from digress.config import EDGE_LOSS_WEIGHT, REFERENCE_SIZE, TEST_EVAL_SIZE
 from digress.evaluation.denoising import denoising_table
 from digress.evaluation.test import evaluate_run, save_samples
 from digress.report.tables import format_table
 from digress.training.checkpoint import load_run
+from digress.training.nll import NLL_PARTS
 
 
 def _edge_weight(run_dir, override):
@@ -24,10 +25,13 @@ def _edge_weight(run_dir, override):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("checkpoint", type=Path, help="e.g. outputs/runs/my_run/checkpoints/best.pt")
-    parser.add_argument("-n", type=int, default=EVAL_SAMPLES, help="molecules to sample for sample quality")
+    parser.add_argument("checkpoint", type=Path,
+                        help="e.g. outputs/runs/my_run/checkpoints/last.pt (final weights, as the reference tests "
+                             "after training) or one of the top-5 val-NLL checkpoints epoch_XXXX.pt")
+    parser.add_argument("-n", type=int,
+                        help="molecules to sample for sample quality (default: 10000 QM9 / 25000 MOSES, as the paper)")
     parser.add_argument("--max-test", type=int, default=TEST_EVAL_SIZE,
-                        help="cap on test molecules for test loss / denoising metrics")
+                        help="cap on test molecules for test CE / NLL / denoising metrics")
     parser.add_argument("--reference-size", type=int, default=REFERENCE_SIZE,
                         help="test molecules used as reference for SNN / Frag / Scaf / FCD")
     parser.add_argument("--no-distribution", action="store_true", help="skip SNN / Frag / Scaf / FCD / Filters")
@@ -40,16 +44,22 @@ def main():
     edge_weight = _edge_weight(run_dir, args.edge_loss_weight)
     results, (atoms, adj, mask), smiles = evaluate_run(run, edge_weight, args.n, args.max_test,
                                                        not args.no_distribution, args.reference_size)
-    # epoch based checkpoints store completed num epochs
+    # epoch-based checkpoints store completed epochs; those of the former step-based loop only their step
     position = {"epoch": ckpt["epoch"]} if "epoch" in ckpt else {"step": ckpt.get("step")}
-    results = {"checkpoint": str(args.checkpoint), **position, "best_val_loss": ckpt.get("best_val"), **results}
+    # val NLL of the checkpoint's last full validation (None for checkpoints ranked by val CE or saved before one)
+    results = {"checkpoint": str(args.checkpoint), **position, "val_nll": ckpt.get("val_nll"),
+               "val_nll_epoch": ckpt.get("val_nll_epoch"), **results}
 
     where = " ".join(f"{k} {v}" for k, v in position.items())
-    print(f"checkpoint {where}  |  val loss {results['best_val_loss']:.4f}  |  test loss "
-          f"{results['test_loss']:.4f} (atom {results['test_atom']:.4f}, bond {results['test_bond']:.4f})  on "
-          f"{results['n_test_evaluated']} test molecules")
-    print("test loss by t: " + "  ".join(f"{k.removeprefix('test_')} {v:.3f}" for k, v in results.items()
-                                         if k.startswith("test_t")))
+    val = "" if results["val_nll"] is None else \
+        f"  |  val NLL {results['val_nll']:.2f} (epoch {results['val_nll_epoch']})"
+    print(f"checkpoint {where}{val}  |  {results['n_test_evaluated']} test molecules")
+    print(f"  test CE  {results['test_loss_ce']:.4f} (atom {results['test_atom_ce']:.4f}, "
+          f"bond {results['test_bond_ce']:.4f})")
+    print(f"  test NLL {results['test_nll']:.2f} nats/molecule ("
+          + ", ".join(f"{part} {results[f'test_{part}_nll']:.2f}" for part in NLL_PARTS) + ")")
+    print("test CE by t: " + "  ".join(f"{k.removeprefix('test_').removesuffix('_ce')} {v:.3f}"
+                                       for k, v in results.items() if k.startswith("test_t")))
     print("samples: " + "  ".join(f"{k} {v:.3f}" for k, v in results["samples"].items() if k != "n"))
     if "distribution" in results:
         print("distribution: " + "  ".join(f"{k} {'-' if v is None else f'{v:.3f}'}"

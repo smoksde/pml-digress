@@ -2,11 +2,12 @@
 changes: class counts from run.info, label normalization from run.data
 """
 
+import torch
 import torch.nn.functional as F
 
 from digress.config import DEVICE
 from digress.data.graphs import edge_mask_from_nodes, trim_padding
-from digress.diffusion.discrete import noise_graph
+#from digress.diffusion.discrete import noise_graph
 from digress.models.conditioning import normalize
 
 
@@ -23,20 +24,40 @@ def compute_loss(atom_logits, bond_logits, atoms0, bonds0, node_mask, edge_mask,
     return atom_loss + edge_weight * bond_loss, atom_loss, bond_loss
 
 
-def predict(run, batch, t):
+def prepare_batch(run, batch):
+    """(atoms0, mask0, bonds0, y0) of a GraphDataset batch on DEVICE. Models with `pads_to_batch_max` get
+    batch cut to largest graph in batch, like reference (before: always padded every batch to max atoms of dataset)"""
     atoms0, mask0, bonds0, y0 = batch
     if getattr(run.model, "pads_to_batch_max", False):
         atoms0, mask0, bonds0 = trim_padding(atoms0, mask0, bonds0)
-    atoms0, mask0, bonds0, y0 = (None if v is None else v.to(DEVICE) for v in (atoms0, mask0, bonds0, y0))
-    X0 = F.one_hot(atoms0, run.info.num_atom_types).float()
-    E0 = F.one_hot(bonds0, run.info.num_bond_types).float()
-    X, E = noise_graph(X0, E0, mask0, t, run.atom_diffusion, run.bond_diffusion)
-    y_in = None
-    if run.model.y_dim:
-        y_in = normalize(y0, run.data.y_mean, run.data.y_std)
-    atom_logits, bond_logits = run.model(X, E, y_in, t)
-    return atom_logits, bond_logits, atoms0, bonds0, mask0, edge_mask_from_nodes(mask0)
+    return tuple(None if v is None else v.to(DEVICE) for v in (atoms0, mask0, bonds0, y0))
+
+
+def noise_classes(run, atoms0, bonds0, t):
+    """Integer z_t ~ q(z_t | x0) of atoms and upper-triangle bonds; padding entries are noised too, masked later)"""
+    t = torch.as_tensor(t, device=atoms0.device).long().expand(atoms0.shape[0])
+    return run.atom_diffusion.q_sample(atoms0, t), run.bond_diffusion.q_sample(bonds0, t)
+
+
+def forward_noisy(run, atoms_t, bonds_t, mask0, y0, t):
+    """Model logits for a noisy graph given as integer classes, padding atoms / pairs become zero rows"""
+    mask0 = mask0.bool()
+    X = F.one_hot(atoms_t, run.info.num_atom_types).float() * mask0.unsqueeze(-1)
+    E = F.one_hot(bonds_t, run.info.num_bond_types).float() * edge_mask_from_nodes(mask0).unsqueeze(-1)
+    y_in = normalize(y0, run.data.y_mean, run.data.y_std) if run.model.y_dim else None
+    t = torch.as_tensor(t, device=X.device).long().expand(X.shape[0])
+    return run.model(X, E, y_in, t)
+
+
+def predict(run, batch, t):
+    """Model prediction of the clean graph from a noised batch, the returned targets and masks have the (trimmed) size
+    the model saw"""
+    atoms0, mask0, bonds0, y0 = prepare_batch(run, batch)
+    atoms_t, bonds_t = noise_classes(run, atoms0, bonds0, t)
+    atom_logits, bond_logits = forward_noisy(run, atoms_t, bonds_t, mask0, y0, t)
+    return atom_logits, bond_logits, atoms0, bonds0, mask0, edge_mask_from_nodes(mask0.bool())
 
 
 def denoise_loss(run, batch, t, edge_weight):
     return compute_loss(*predict(run, batch, t), edge_weight)
+

@@ -3,19 +3,19 @@
 #SBATCH --partition=gpu-teaching-2h
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
-#SBATCH --constraint="80gb"
 #SBATCH --output=logs/%x_%j.out
-# Per run, after ran cluster/train.sh: test loss, denoising metrics and sample quality of the best (/last)
-# checkpoint. Writes test_results.json, test_samples.pt and test_samples.smi into outputs/runs/<run_name>/.
-# Use a GPU partition.The DiGress paper evaluates 10000 samples for QM9 and 25000 for MOSES (default -n is 1000 for faster run / testing).
-# Usage (from the repo root):
-#   sbatch --account=<account> cluster/evaluate_test.sh <run_name> [-n 10000] [--checkpoint last.pt] [...]
+# Report stage 1 (per run, after cluster/train.sh): test CE, test NLL, denoising metrics and sample quality of the
+# final weights (last.pt, as the reference tests right after training; --checkpoint epoch_XXXX.pt picks one of the
+# top-5 val-NLL checkpoints instead). Writes test_results.json, test_samples.pt and test_samples.smi into
+# outputs/runs/<run_name>/. Sampling needs the GPU. -n defaults to the paper's 10000 (QM9) / 25000 (MOSES).
+# usage (from the repo root):
+#   sbatch --account=<account> cluster/evaluate_test.sh <run_name> [--checkpoint epoch_0420.pt] [-n 1000] [...]
 # Other arguments are passed to digress.cli.evaluate_test (--max-test, --reference-size, --no-distribution, ...).
 set -e
 
 RUN_NAME=${1:?usage: cluster/evaluate_test.sh <run_name> [evaluate_test arguments]}
 shift
-CHECKPOINT=best.pt
+CHECKPOINT=last.pt
 if [ "$1" = "--checkpoint" ]; then
     CHECKPOINT=$2
     shift 2

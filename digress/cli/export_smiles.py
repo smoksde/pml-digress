@@ -12,7 +12,7 @@ from digress.training.checkpoint import MARGINAL_KEYS
 def main():
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("checkpoint", nargs="?", type=Path, help="e.g. outputs/runs/my_run/checkpoints/best.pt")
+    source.add_argument("checkpoint", nargs="?", type=Path, help="e.g. outputs/runs/my_run/checkpoints/last.pt")
     source.add_argument("--baseline", choices=sorted(BASELINES))
     parser.add_argument("-n", type=int, default=NUM_SAMPLES)
     parser.add_argument("--y", type=float, help="target label value (conditional checkpoints only)")

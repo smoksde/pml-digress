@@ -97,21 +97,33 @@ BATCH_SIZE = 256  # 256 for M1 models
 LEARNING_RATE = 1e-3  # M1 models (using Adam)
 # defaults for the DiGress model when --lr / --batch-size are not given (DiGress authors uses AdamW and lr 2e-4), epochs
 # like in the reference implementation
-DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 512, "epochs": 1000},
+DIGRESS_TRAIN_PRESETS = {"qm9": {"lr": 2e-4, "batch_size": 1024, "epochs": 1000},
                          "qm9h": {"lr": 2e-4, "batch_size": 512, "epochs": 2000},
                          "moses": {"lr": 2e-4, "batch_size": 256, "epochs": 300}}
 WEIGHT_DECAY = 1e-12  # DiGress authors AdamW default
 EDGE_LOSS_WEIGHT = 5.0  # DiGress paper
 GRAD_CLIP = None # reference not clipping
 
-VAL_INTERVAL = 5  # epochs of val-loss pass
-SAMPLE_INTERVAL = 20  # epochs between sample-quality evals
+# Validation schedule.
+# The reference validates every 5 epochs on QM9 and
+# every epoch on MOSES, samples every 4th validation. We validate every epoch on all datasets and generate samples
+# every 5 epochs on QM9 / qm9h (as to make it a bit less expensive overall and since we have more epochs than on the
+# bigger dataset and every 4 then for mose as the reference does
+VAL_INTERVAL = 1  # epochs between validation passes (val CE, val NLL, top-k checkpoint ranking)
+SAMPLE_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 4}  # epochs between sample-quality evaluations
 CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also saves mid-epoch
-EVAL_SAMPLES = 1000
-VAL_T_BUCKETS = 10  # val loss also reported at this many fixed diffusion steps
-# cap on validation molecules per loss evaluation; None = the whole val split, as the reference validates
-# (QM9: ~13k molecules here); MOSES val has ~176k
-VAL_SIZE = {"qm9": None, "qm9h": None, "moses": None}
+# molecules sampled at each sample quality evaluation during training (reference: general.samples_to_generate)
+EVAL_SAMPLES = {"qm9": 512, "qm9h": 512, "moses": 256}
+# the val CE is also reported at these fractions of T: t = max(1, round(f * T)) -> 1, 100, ..., 500 for T = 500
+VAL_T_FRACTIONS = (0, 0.2, 0.4, 0.6, 0.8, 1.0)
+# cap on validation molecules on epochs without! sampling (just a fixed seeded subset of the val split). Sampling epochs
+# and the last epoch always validate on the whole split. Only those rank checkpoints.
+# None = always the whole split
+# (QM9: ~13k molecules; MOSES: ~176k test_scaffolds molecules, the 20k subset for non-sampling epochs to make faster)
+VAL_SIZE = {"qm9": None, "qm9h": None, "moses": 20_000}
+CHECKPOINT_TOP_K = 5  # epoch checkpoints kept, ranked by val NLL (reference: ModelCheckpoint save_top_k=5)
+
+
 TEST_EVAL_SIZE = 10_000  # cap on test molecules for test loss / denoising metrics
 REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
 
