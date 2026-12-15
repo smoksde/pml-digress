@@ -4,10 +4,11 @@
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
 #SBATCH --output=logs/%x_%j.out
-# Report stage 1 (per run, after cluster/train.sh): test CE, test NLL, denoising metrics and sample quality of the
-# final weights (last.pt, as the reference tests right after training; --checkpoint epoch_XXXX.pt picks one of the
-# top-5 val-NLL checkpoints instead). Writes test_results.json, test_samples.pt and test_samples.smi into
-# outputs/runs/<run_name>/. Sampling needs the GPU. -n defaults to the paper's 10000 (QM9) / 25000 (MOSES).
+# Per run, after ran cluster/train.sh: test CE, test NLL, denoising metrics and sample quality of the
+# final weights (last.pt, as the reference implementation tests right after training; --checkpoint epoch_XXXX.pt
+# picks one of the top-5 val-NLL checkpoints instead). Writes test_results.json, test_samples.pt and test_samples.smi
+# into outputs/runs/<run_name>/.
+# - Use a GPU partition, the digress paper's values are used as -n defaults 10000 (QM9) / 25000 (MOSES).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/evaluate_test.sh <run_name> [--checkpoint epoch_0420.pt] [-n 1000] [...]
 # Other arguments are passed to digress.cli.evaluate_test (--max-test, --reference-size, --no-distribution, ...).
