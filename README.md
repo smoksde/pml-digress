@@ -110,4 +110,4 @@ sbatch --account=<account> --job-name=digress_moses \
 Logs go to `logs/<job-name>_<job-id>.out`, the container defaults to `~/pml.sif` (override with `CONTAINER=...`).
 
 
-Milestone 1 runs (`outputs/runs/gt_20k`, ...) still load: they are treated as QM9 only, 50k subset with T=200 and Adam. -- EMPTY COMMIT; STILL HAVE TO FIX SOME STUFF TOMORROW (SO TODAY)) empty x2 x3
+Milestone 1 runs (`outputs/runs/gt_20k`, ...) still load: they are treated as QM9 only, 50k subset with T=200 and Adam. -- EMPTY COMMIT; STILL HAVE TO FIX SOME STUFF TOMORROW (SO TODAY)) empty x2 x3.. small no change x4
