@@ -35,11 +35,15 @@ QM9_SUBSET_SIZE = 50_000  # the Milestone 1 subset (--subset-size 50000); M2 def
 #VAL_FRACTION = 0.1  # QM9: share of the train part held out for validation / checkpoint selection
 # QM9: the rest (0.1) is the test set, only for final evaluation
 
-TRAIN_FRACTION = 0.8    # QM9: share of all molecules used for training
-VAL_FRACTION = 0.1      # QM9: share of all molecules held out for validation / checkpoint selection
-# -- Rest is reserved as held-out test set
+# QM9 split as the reference impl. does: all ~133k rows of gdb9.sdf.csv are
+# shuffled and divided into QM9_TRAIN_SIZE train rows, int(QM9_TEST_FRACTION * rows) test rows and the rest validation
+# (100,000 / 20,497 / 13,388); only then are the uncharacterized molecules dropped from each split
+QM9_TRAIN_SIZE = 100_000
+QM9_TEST_FRACTION = 0.1
+# -- Rest is reserved as validation split
 
 #changing M2 - more similar to authors' code to make results more comparable (preprocessing less restrictive)
+
 
 #MARGINAL_SAMPLE_SIZE = 2_000  # train molecules used to estimate the noise marginals
 MARGINAL_SAMPLE_SIZE = 100_000  # set to use (almost all samples from train set (~129k total QM9, 0.8 is > 100k)),

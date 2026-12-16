@@ -16,6 +16,7 @@ from rdkit.Chem import BRICS, rdFingerprintGenerator
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
 SNN_RADIUS, SNN_BITS = 2, 1024
+SNN_CHUNK = 256  # generated molecules per SNN block; max. extra mem. ~2 * SNN_CHUNK * len(ref) float32
 
 
 def _mols(smiles):
@@ -23,11 +24,33 @@ def _mols(smiles):
     return [m for m in mols if m is not None]
 
 
-def snn(gen_mols, ref_mols):
-    gen = rdFingerprintGenerator.GetMorganGenerator(radius=SNN_RADIUS, fpSize=SNN_BITS)
-    ref_fps = [gen.GetFingerprint(m) for m in ref_mols]
-    return float(np.mean([max(DataStructs.BulkTanimotoSimilarity(gen.GetFingerprint(m), ref_fps))
-                          for m in gen_mols]))
+#def snn(gen_mols, ref_mols):
+#    gen = rdFingerprintGenerator.GetMorganGenerator(radius=SNN_RADIUS, fpSize=SNN_BITS)
+#    ref_fps = [gen.GetFingerprint(m) for m in ref_mols]
+#    return float(np.mean([max(DataStructs.BulkTanimotoSimilarity(gen.GetFingerprint(m), ref_fps))
+#                          for m in gen_mols]))
+def _fingerprint_matrix(mols, generator) -> np.ndarray:
+    """(len(mols), SNN_BITS) float32 matrix, one row per molecule"""
+    bits = np.zeros((len(mols), SNN_BITS), dtype=np.float32)
+    for i, mol in enumerate(mols):
+        chars = np.frombuffer(generator.GetFingerprint(mol).ToBitString().encode("ascii"), dtype=np.uint8)
+        bits[i] = chars == ord("1")
+    return bits
+
+
+def snn(gen_mols, ref_mols, chunk=SNN_CHUNK):
+    generator = rdFingerprintGenerator.GetMorganGenerator(radius=SNN_RADIUS, fpSize=SNN_BITS)
+    gen_bits, ref_bits = _fingerprint_matrix(gen_mols, generator), _fingerprint_matrix(ref_mols, generator)
+    gen_counts, ref_counts = gen_bits.sum(1), ref_bits.sum(1)
+    best = np.empty(len(gen_mols), dtype=np.float64)
+    for start in range(0, len(gen_mols), chunk):
+        stop = start + chunk
+        shared = gen_bits[start:stop] @ ref_bits.T  # exact intersections
+        union = (gen_counts[start:stop, None] + ref_counts) - shared
+        # zero union -> both fingerprints are empty and then the intersection is zero as well
+        np.divide(shared, np.maximum(union, 1.0), out=shared)
+        best[start:stop] = shared.max(1)
+    return float(best.mean())
 
 
 def _fragments(mol):

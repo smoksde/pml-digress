@@ -35,6 +35,8 @@ from digress.config import (
     DATA_DIR,
     DATA_WORKERS,
     QM9_TARGETS,
+    QM9_TEST_FRACTION,
+    QM9_TRAIN_SIZE,
     RANDOM_SEED,
     TRAIN_FRACTION,
     VAL_FRACTION,
@@ -43,7 +45,8 @@ from digress.data.chem import build_mol_with_partial_charges, edge_position, fla
 from digress.data.graphs import edge_vector_to_adj
 from digress.data.info import QM9, get_info
 
-CACHE_VERSION = 6   # local ver. 4, from 81/9/10 to 80/10/10 split -> ver. 5 (current) -> ver. 6 fix: correct splits for mose dataset
+CACHE_VERSION = 7   # local ver. 4, from 81/9/10 to 80/10/10 split -> ver. 5 (current) -> ver. 6 fix: correct splits for mose dataset
+# ver. 7 --> no longer drop dupes, remove after splitting as in reference implementation
 SKIP_REASONS = (
     "unparsable",
     "too_many_atoms",
@@ -197,17 +200,19 @@ def load_qm9():
     return ds._data.smiles, ds._data.y
 
 def load_qm9_sdf():
-    """From SDF files, uncharacterized roughly 3k molecules left out; unsanitized with explicit H, and PyG's targets (row k
-    associated to molecule k). """
+    """Every characterized gdb9.sdf molecule, unsanitized(!) and with explicit H, and PyG's targets for them (row k
+    belongs to molecule k). The 3054 uncharacterized molecules are left out, as in PyG and the reference impl.
+    Returns (molecules, targets, their row numbers in gdb9.sdf / gdb9.sdf.csv, number of rows in the file)."""
     ds = _pyg_qm9()
     raw = Path(ds.raw_dir)
     with open(raw / "uncharacterized.txt") as f:
         skip = {int(x.split()[0]) - 1 for x in f.read().split("\n")[9:-2]}
     suppl = Chem.SDMolSupplier(str(raw / "gdb9.sdf"), removeHs=False, sanitize=False)
     kept = [(i, mol) for i, mol in enumerate(suppl) if i not in skip]
-    if not torch.equal(ds._data.idx, torch.tensor([i for i, _ in kept])):
+    rows = [i for i, _ in kept]
+    if not torch.equal(ds._data.idx, torch.tensor(rows)):
         raise RuntimeError("PyG QM9 targets are not aligned with gdb9.sdf; delete the processed PyG files and retry")
-    return [mol for _, mol in kept], ds._data.y, len(skip)
+    return [mol for _, mol in kept], ds._data.y, rows, len(suppl)
 
 
 #def _split_indices(
@@ -219,13 +224,28 @@ def load_qm9_sdf():
 #    n_val = int(n_train * val_fraction)
 #    train, test = perm[:n_train], perm[n_train:]
 #    return torch.tensor(train[n_val:]), torch.tensor(train[:n_val]), torch.tensor(test)
-def _split_indices(n, train_fraction=TRAIN_FRACTION, val_fraction=VAL_FRACTION, seed=RANDOM_SEED
-):
-    perm = list(range(n))
+#def _split_indices(n, train_fraction=TRAIN_FRACTION, val_fraction=VAL_FRACTION, seed=RANDOM_SEED
+#):
+#    perm = list(range(n))
+#    random.Random(seed).shuffle(perm)
+#    n_train, n_val = int(n * train_fraction), int(n * val_fraction)
+#    val, train, test = perm[:n_val], perm[n_val:n_val + n_train], perm[n_val + n_train:]
+#    return torch.tensor(train), torch.tensor(val), torch.tensor(test)
+def qm9_split_sizes(n, n_rows):
+    """(train, val, test) sizes of the reference impl. QM9 split:
+    n_train = 100k of the n_rows rows of gdb9.sdf.csv, n_test = int(0.1 * n), validation gets rest. For a subset of
+    n < n_rows molecules the train share is scaled to the same proportion (100k / n_rows)."""
+    n_train = min(n, round(n * QM9_TRAIN_SIZE / n_rows))
+    n_test = min(n - n_train, int(QM9_TEST_FRACTION * n))
+    return n_train, n - n_train - n_test, n_test
+
+
+def qm9_split_rows(n_rows, seed=RANDOM_SEED):
+    """Seeded shuffle of all n_rows rows of the file, cut into train / val / test (in this order) same as the reference impl."""
+    perm = list(range(n_rows))
     random.Random(seed).shuffle(perm)
-    n_train, n_val = int(n * train_fraction), int(n * val_fraction)
-    val, train, test = perm[:n_val], perm[n_val:n_val + n_train], perm[n_val + n_train:]
-    return torch.tensor(train), torch.tensor(val), torch.tensor(test)
+    n_train, n_val, _ = qm9_split_sizes(n_rows, n_rows)
+    return {"train": perm[:n_train], "val": perm[n_train:n_train + n_val], "test": perm[n_train + n_val:]}
 
 
 #def _build_qm9(info, subset_size, workers):
@@ -250,26 +270,39 @@ def _split_indices(n, train_fraction=TRAIN_FRACTION, val_fraction=VAL_FRACTION, 
 #    }
 
 def _build_qm9(info, subset_size, workers):
-    """QM9 without / with explicit hydrogens, closer to way authors' reference builds it. Shuffle with the
-    seed, drop duplicate graphs, random 80/10/10 split now rather than old 81/9/10. subset_size keeps first N
-    molecules of the shuffle.
-    Graphs RDKit rejects are kept with None as their SMILES."""
-    mols, all_y, n_uncharacterized = load_qm9_sdf()
-    order = list(range(len(mols)))
-    random.Random(RANDOM_SEED).shuffle(order)
-    col, seen = _Collector(), set()
-    for i, result in zip(order, _process_all((mols[i] for i in order), info, workers, _process_sdf)):
-        col.add(result, i, seen)
-        if subset_size and len(col.atoms) >= subset_size:
-            break
+    """QM9 as DiGress reference impl. builds it:
+      1. split first: all rows of gdb9.sdf.csv (133,885, uncharacterized included) are shuffled and divided into 100k
+        train, int(0.1 * rows) = 13,388 test and the rest (20,497) validation (using our seed)
+      2. then each split drops its uncharacterized molecules (3054), no other filtering: no duplicate removal
+        (duplicate graphs are only counted and logged (stereo smiles)) and no validity filter (valid as in RDKit accepting them).
+    The graphs are those of gdb9.sdf with heavy atoms only ("qm9") or with explicit hydrogens (qm9h), see sdf_graph_record,
+    so charged and non-sanitizable molecules stay in. Graphs RDKit rejects (approx. 0.5%) are kept with None as their SMILES.
+    `subset_size` N keeps N molecules split in the same proportions (qm9_split_sizes), each split's share taken from the
+    front of the full split, so a subset's train / val / test are subsets of the full train / val / test. Due to changes,
+    not really compatible with older version in Milestone 1 anymore (MS-1 other processing w/ fewer molecules)"""
+    mols, all_y, rows, n_rows = load_qm9_sdf()
+    position = {row: k for k, row in enumerate(rows)}  # file row -> index into mols (characterized molecules only)
+    targets = None
+    if subset_size:
+        targets = dict(zip(("train", "val", "test"), qm9_split_sizes(subset_size, n_rows)))
+    col, parts, start = _Collector(), {}, 0
+    for part, part_rows in qm9_split_rows(n_rows).items():
+        order = [position[r] for r in part_rows if r in position]  # drops the uncharacterized rows of this split
+        if targets is not None and targets[part] == 0:
+            order = []
+        for k, result in zip(order, _process_all((mols[k] for k in order), info, workers, _process_sdf)):
+            col.add(result, k)
+            if targets is not None and len(col.atoms) - start >= targets[part]:
+                break
+        parts[part] = torch.arange(start, len(col.atoms))
+        start = len(col.atoms)
     atoms, masks, edges = col.tensors(info.max_atoms)
-    train_idx, val_idx, test_idx = _split_indices(len(atoms))
+    flat = [s for s in col.flat if s is not None]
     return {
         "atoms": atoms, "masks": masks, "edge_vecs": edges, "smiles": col.smiles,
-        "train_flat": [col.flat[i] for i in train_idx.tolist()],
-        "split": {"train": train_idx, "val": val_idx, "test": test_idx},
-        "y": all_y[torch.tensor(col.keep)], "skipped": {"uncharacterized": n_uncharacterized, **col.skipped},
-        "skipped_duplicates": col.duplicates, "invalid_graphs": col.invalid,
+        "train_flat": col.flat[: len(parts["train"])], "split": parts,
+        "y": all_y[torch.tensor(col.keep)], "skipped": {"uncharacterized": n_rows - len(mols), **col.skipped},
+        "skipped_duplicates": 0, "duplicate_graphs": len(flat) - len(set(flat)), "invalid_graphs": col.invalid,
     }
 
 
