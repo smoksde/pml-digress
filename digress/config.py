@@ -46,8 +46,9 @@ QM9_TEST_FRACTION = 0.1
 
 
 #MARGINAL_SAMPLE_SIZE = 2_000  # train molecules used to estimate the noise marginals
-MARGINAL_SAMPLE_SIZE = 100_000  # set to use (almost all samples from train set (~129k total QM9, 0.8 is > 100k)),
-# maybe make this just len(train) later
+# Train molecules used to estimate the noise marginals. None = all, as the reference impl. does, which loops over the
+# whole train dataloader in node_types / edge_counts / node_counts, it also take val. samples for this, we only train samples
+MARGINAL_SAMPLE_SIZE = None
 
 QM9_TARGETS = {  # column in the PyG QM9 `y` tensor
     "mu": 0,
