@@ -110,7 +110,7 @@ GRAD_CLIP = None # reference not clipping
 # every 5 epochs on QM9 / qm9h (as to make it a bit less expensive overall and since we have more epochs than on the
 # bigger dataset and every 4 then for mose as the reference does
 VAL_INTERVAL = 1  # epochs between validation passes (val CE, val NLL, top-k checkpoint ranking)
-SAMPLE_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 4}  # epochs between sample-quality evaluations
+SAMPLE_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 4}  # sample ever x epochs and do sample-quality evaluation
 CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also saves mid-epoch
 # molecules sampled at each sample quality evaluation during training (reference: general.samples_to_generate)
 EVAL_SAMPLES = {"qm9": 512, "qm9h": 512, "moses": 256}
