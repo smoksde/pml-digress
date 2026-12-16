@@ -123,7 +123,7 @@ VAL_T_FRACTIONS = (0, 0.2, 0.4, 0.6, 0.8, 1.0)
 # cap on validation molecules on epochs without! sampling (just a fixed seeded subset of the val split). Sampling epochs
 # and the last epoch always validate on the whole split. Only those rank checkpoints.
 # None = always the whole split
-# (QM9: ~13k molecules; MOSES: ~176k test.csv molecules (val split), the 20k subset for non-sampling epochs to make faster)
+# (QM9: ~20k molecules; MOSES: ~176k test.csv molecules (val split), the 20k subset for non-sampling epochs to make faster)
 VAL_SIZE = {"qm9": None, "qm9h": None, "moses": 20_000}
 CHECKPOINT_TOP_K = 5  # epoch checkpoints kept, ranked by val NLL (reference: ModelCheckpoint save_top_k=5)
 
