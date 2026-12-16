@@ -125,11 +125,12 @@ CHECKPOINT_TOP_K = 5  # epoch checkpoints kept, ranked by val NLL (reference: Mo
 
 
 TEST_EVAL_SIZE = None  # cap on test molecules for test loss / denoising metrics at the end, using None-> entire test split
-REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
+REFERENCE_SIZE = None  # cap on reference molecules (real molecules, so test split molecules) for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
+# during a sampling-epoch, using None --> using entire test split
 
 # Sampling
 NUM_SAMPLES = 100
-SAMPLE_BATCH_SIZE = 512  # graphs are denoised in parallel
+SAMPLE_BATCH_SIZE = 512  # graphs denoised in parallel
 FINAL_SAMPLES = {"qm9": 10_000, "qm9h": 10_000, "moses": 25_000}  # paper's evaluation sample sizes
 
 # Valence-heuristic baseline
