@@ -17,6 +17,8 @@ def main():
     m = evaluate(atoms.cpu(), bonds.cpu(), mask.cpu(), run.data.train_smiles_flat, run.info)
     print(f"validity: {m['validity']:.2f}  relaxed validity: {m['relaxed_validity']:.2f}  "
           f"uniqueness: {m['uniqueness']:.2f}  novelty: {m['novelty']:.2f}  (n={m['n']})")
+    if "mol_stable" in m:
+        print(f"mol stable: {m['mol_stable']:.3f}  atom stable: {m['atm_stable']:.3f}")
     if args.image:
         from digress.report.molecules import show
 

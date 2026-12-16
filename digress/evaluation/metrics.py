@@ -42,6 +42,30 @@ def relaxed_smiles(atoms, adj, mask, info=QM9):
     except Exception:
         return None
 
+# allowed number of bonds per element, from analysis/ in reference impl. ("allowed_bonds")
+ALLOWED_BONDS = {"H": 1, "C": 4, "N": 3, "O": 2, "F": 1, "B": 3, "Al": 3, "Si": 4, "P": [3, 5], "S": 4, "Cl": 1,
+                 "As": 3, "Br": 1, "I": 1, "Hg": [1, 2], "Bi": [3, 5], "Se": [2, 4, 6]}
+
+
+def stability(atoms, bonds, masks, info):
+    """Molecule and atom stability, as check_stability / compute_molecular_metrics in the reference, only for qm9h there:
+    an atom is stable if the sum of its bond classes (1 single, 2 double, 3 triple)
+    is one of the element's allowed bond counts --> a molecule is stable if !all! its atoms are stable.
+    Returns (fraction of stable molecules, fraction of stable atoms over all atoms)"""
+    n_mol_stable = n_atom_stable = n_atoms = 0
+    for a, b, m in zip(atoms, bonds, masks):
+        m = m.bool()
+        a, b = a[m].tolist(), b[m][:, m].long()
+        n_bonds = b.sum(1).tolist()  # symmetric matrix of edge classes, zero diagonal
+        stable = 0
+        for atom_type, nb in zip(a, n_bonds):
+            allowed = ALLOWED_BONDS[info.atom_list[atom_type]]
+            stable += (nb == allowed) if isinstance(allowed, int) else (nb in allowed)
+        n_mol_stable += stable == len(a)
+        n_atom_stable += stable
+        n_atoms += len(a)
+    return n_mol_stable / max(len(atoms), 1), n_atom_stable / max(n_atoms, 1)
+
 
 def evaluate(atoms, bonds, masks, train_smiles_flat, info=QM9):
     """MS1 (strict) metrics and the relaxed ones:
@@ -71,7 +95,11 @@ def evaluate(atoms, bonds, masks, train_smiles_flat, info=QM9):
     n_novel = sum(s not in train_smiles_flat for s in unique)
     unique_relaxed = set(relaxed)
     novel_relaxed = sum(_flat(s) not in train_smiles_flat for s in unique_relaxed)
+    extra = {}
+    if info.explicit_h:  # the reference impl. reports stability only with explicit hydrogens (qm9h)
+        extra["mol_stable"], extra["atm_stable"] = stability(atoms, bonds, masks, info)
     return {
+        **extra,
         "n": n,
         "validity": n_valid / n,
         "connected": n_connected / n,
