@@ -130,7 +130,7 @@ REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN
 # Sampling
 NUM_SAMPLES = 100
 SAMPLE_BATCH_SIZE = 512  # graphs are denoised in parallel
-FINAL_SAMPLES = {"qm9": 1_000, "qm9h": 1_000, "moses": 2_500}  # eval size (smaller for now, paper uses qm9 10k and MOSES 25k)
+FINAL_SAMPLES = {"qm9": 10_000, "qm9h": 10_000, "moses": 25_000}  # paper's evaluation sample sizes
 
 # Valence-heuristic baseline
 HEURISTIC_P_UPGRADE = 0.3
