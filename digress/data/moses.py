@@ -2,7 +2,7 @@
 New file: moses.py for MOSES dataset
 
 lioke in DiGress authors' code, using test_scaffolds as the validation set.
-(train ~1.58M, test&test_scaffolds ~176k molecules)
+(train ~1.58M, test&test_scaffolds ~176k molecules, test.csv is actually val split, test_scaffolds is test !)
 
 
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from digress.config import MOSES_DIR
 
 _BASE = "https://media.githubusercontent.com/media/molecularsets/moses/master/data/"
-MOSES_FILES = {"train": "train.csv", "test": "test.csv", "test_scaffolds": "test_scaffolds.csv"}
+MOSES_FILES = {"train": "train.csv", "val": "test.csv", "test": "test_scaffolds.csv"}
 
 
 def ensure_moses_files(directory=MOSES_DIR):

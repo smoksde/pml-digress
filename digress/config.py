@@ -119,12 +119,12 @@ VAL_T_FRACTIONS = (0, 0.2, 0.4, 0.6, 0.8, 1.0)
 # cap on validation molecules on epochs without! sampling (just a fixed seeded subset of the val split). Sampling epochs
 # and the last epoch always validate on the whole split. Only those rank checkpoints.
 # None = always the whole split
-# (QM9: ~13k molecules; MOSES: ~176k test_scaffolds molecules, the 20k subset for non-sampling epochs to make faster)
+# (QM9: ~13k molecules; MOSES: ~176k test.csv molecules (val split), the 20k subset for non-sampling epochs to make faster)
 VAL_SIZE = {"qm9": None, "qm9h": None, "moses": 20_000}
 CHECKPOINT_TOP_K = 5  # epoch checkpoints kept, ranked by val NLL (reference: ModelCheckpoint save_top_k=5)
 
 
-TEST_EVAL_SIZE = 10_000  # cap on test molecules for test loss / denoising metrics
+TEST_EVAL_SIZE = None  # cap on test molecules for test loss / denoising metrics at the end, using None-> entire test split
 REFERENCE_SIZE = 10_000  # cap on reference molecules for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
 
 # Sampling

@@ -43,7 +43,7 @@ from digress.data.chem import build_mol_with_partial_charges, edge_position, fla
 from digress.data.graphs import edge_vector_to_adj
 from digress.data.info import QM9, get_info
 
-CACHE_VERSION = 5   # local ver. 4, from 81/9/10 to 80/10/10 split -> ver. 5 (current)
+CACHE_VERSION = 6   # local ver. 4, from 81/9/10 to 80/10/10 split -> ver. 5 (current) -> ver. 6 fix: correct splits for mose dataset
 SKIP_REASONS = (
     "unparsable",
     "too_many_atoms",
@@ -277,13 +277,13 @@ def _build_moses(info, workers):
     from digress.data.moses import load_moses_smiles
 
     col, parts, start = _Collector(), {}, 0
-    for split, part in (("train", "train"), ("test_scaffolds", "val"), ("test", "test")):
+    for part in ("train", "val", "test"):  # val = test.csv, test = test_scaffolds.csv (see moses.MOSES_FILES)
         seen = set() if part == "train" else None  # just as a sanity check; MOSES data should be clean (de-duped) though
-        for i, result in enumerate(_process_all(load_moses_smiles(split), info, workers)):
+        for i, result in enumerate(_process_all(load_moses_smiles(part), info, workers)):
             col.add(result, i, seen)
         parts[part] = torch.arange(start, len(col.atoms))
         start = len(col.atoms)
-        print(f"  moses/{split}: {len(parts[part])} molecules", flush=True)
+        print(f"  moses/{part}: {len(parts[part])} molecules", flush=True)
     atoms, masks, edges = col.tensors(info.max_atoms)
     return {
         "atoms": atoms, "masks": masks, "edge_vecs": edges, "smiles": col.smiles,
