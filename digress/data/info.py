@@ -21,7 +21,8 @@ class DatasetInfo:
     atom_weights: tuple
     max_atoms: int
     max_weight: float
-    aromatic: bool = False  # True: aromatic bonds are a separate edge class/type
+    aromatic: bool = False  # True: aromatic bonds are a 5th edge class (dataset default:
+    # the value in DATASETS, MOSES keeps them as the reference, which parses the SMILES with RDKit's aromatic)
     source: str = None  #raw data dataset is built from --> (qm9h: QM9 files)
 
     @property
@@ -93,12 +94,18 @@ MOSES = DatasetInfo(
     atom_weights=(12.0, 14.0, 32.0, 16.0, 19.0, 35.4, 79.9),
     max_atoms=27,
     max_weight=350.0,
+    aromatic=True,  # as in reference (bond class BT.AROMATIC)
 )
 
 DATASETS = {"qm9": QM9, "qm9h": QM9H, "moses": MOSES}
 
 
-def get_info(name, aromatic=False):
+def resolve_aromatic(name, aromatic=None):
+    """aromatic as given, or dataset default if None (qm9 / qm9h: kekulized (no aromatic bond), moses: aromatic as in reference impl)."""
     if name not in DATASETS:
         raise ValueError(f"unknown dataset {name!r}; choose from {sorted(DATASETS)}")
-    return replace(DATASETS[name], aromatic=bool(aromatic))
+    return DATASETS[name].aromatic if aromatic is None else bool(aromatic)
+
+
+def get_info(name, aromatic=None):
+    return replace(DATASETS[name], aromatic=resolve_aromatic(name, aromatic))

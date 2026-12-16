@@ -7,12 +7,14 @@ they depend on the data.
 from digress.config import BASELINES_DIR
 from digress.data.dataset import get_dataset
 from digress.data.info import DATASETS
+import argparse
 
 
 def add_dataset_args(parser):
     parser.add_argument("--dataset", choices=sorted(DATASETS), default="qm9")
     parser.add_argument("--subset-size", type=int, help="QM9: 50000 = Milestone 1 data; MOSES: train subset")
-    parser.add_argument("--aromatic", action="store_true", help="aromatic bonds as an additional edge class")
+    parser.add_argument("--aromatic", action=argparse.BooleanOptionalAction, default=None,
+                        help="aromatic bonds as a 5th edge class (default: on for moses, as the reference; off = kekulized for qm9 / qm9h); --no-aromatic kekulizes")
 
 
 def dataset_from_args(args):

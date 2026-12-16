@@ -33,8 +33,8 @@ def build_parser():
                      help="default: qm9 (heavy atoms only); qm9h: QM9 with explicit hydrogens")
     run.add_argument("--subset-size", type=int,
                      help="qm9 / qm9h: first N molecules of the seeded shuffle; MOSES: N train molecules")
-    run.add_argument("--aromatic", action="store_true", default=None,
-                     help="keep aromatic bonds as a 5th edge class (default: kekulize)")
+    run.add_argument("--aromatic", action=argparse.BooleanOptionalAction, default=None,
+                     help="aromatic bonds as a 5th edge class (default: on for moses, as the reference; off = kekulized for qm9 / qm9h); --no-aromatic kekulizes")
     run.add_argument("--diffusion-steps", type=int, help="T (default 500)")
     run.add_argument("--transition", choices=TRANSITIONS, help="noise limit distribution (default: marginal)")
     run.add_argument("--optimizer", choices=("adam", "adamw"), help="default: adamw for digress, adam otherwise")

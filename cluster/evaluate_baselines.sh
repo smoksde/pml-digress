@@ -6,7 +6,7 @@
 #SBATCH --output=logs/%x_%j.out
 # Once per dataset (variant), again after data changes: non-learned baselines, with 16 drawn
 # samples each (img). Writes baseline_results.json and <baseline>.png to outputs/baselines/<dataset>[_sub<N>][_arom]/.
-# Give the !!same!! --dataset / --subset-size / --aromatic args as the training run: report_runs looks for the baselines in the
+# Give the !!same!! --dataset / --subset-size / --aromatic args as the training run (moses uses aromatic by default): report_runs looks for the baselines in the
 # folder matching the run's settings and silently leaves them out of the comparison table if they are not there.
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/evaluate_baselines.sh --subset-size 50000     # QM9 50k (Milestone1 data)

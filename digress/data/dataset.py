@@ -38,12 +38,10 @@ from digress.config import (
     QM9_TEST_FRACTION,
     QM9_TRAIN_SIZE,
     RANDOM_SEED,
-    TRAIN_FRACTION,
-    VAL_FRACTION,
 )
 from digress.data.chem import build_mol_with_partial_charges, edge_position, flat_smiles, mol_to_arrays
 from digress.data.graphs import edge_vector_to_adj
-from digress.data.info import QM9, get_info
+from digress.data.info import QM9, get_info, resolve_aromatic
 
 CACHE_VERSION = 7   # local ver. 4, from 81/9/10 to 80/10/10 split -> ver. 5 (current) -> ver. 6 fix: correct splits for mose dataset
 # ver. 7 --> no longer drop dupes, remove after splitting as in reference implementation
@@ -325,8 +323,9 @@ def _build_moses(info, workers):
     }
 
 
-def cache_path(name, subset_size=None, aromatic=False):
-    sub = f"_sub{subset_size}" if (subset_size and get_info(name).raw == "qm9") else "" #MOSES subset not sep. cache, qm9 get seperate one
+def cache_path(name, subset_size=None, aromatic=None):
+    aromatic = resolve_aromatic(name, aromatic)
+    sub = f"_sub{subset_size}" if (subset_size and get_info(name).raw == "qm9") else ""
     return CACHE_DIR / f"{name}{sub}{'_arom' if aromatic else ''}_cache.pt"
 
 
@@ -345,7 +344,8 @@ def cache_path(name, subset_size=None, aromatic=False):
 #    print(f"cached {len(cache['atoms'])} molecules, skipped {sum(cache['skipped'].values())} (filter: "
 #          f"{cache['skipped']}) + {cache['skipped_duplicates']} (duplicate graphs)", flush=True)
 #    return cache
-def load_cache(name="qm9", subset_size=None, aromatic=False, workers=DATA_WORKERS):
+def load_cache(name="qm9", subset_size=None, aromatic=None, workers=DATA_WORKERS):
+    aromatic = resolve_aromatic(name, aromatic)
     path = cache_path(name, subset_size, aromatic)
     if Path(path).exists():
         cache = torch.load(path, weights_only=False)
@@ -359,7 +359,7 @@ def load_cache(name="qm9", subset_size=None, aromatic=False, workers=DATA_WORKER
     torch.save(cache, path)
     print(f"cached {len(cache['atoms'])} molecules ({cache.get('invalid_graphs', 0)} of them rejected by RDKit), "
           f"skipped {sum(cache['skipped'].values())} ({cache['skipped']}) + {cache['skipped_duplicates']} "
-          f"(duplicate graphs)", flush=True)
+          f"(duplicate graphs); {cache.get('duplicate_graphs', 0)} duplicate graphs kept", flush=True)
     return cache
 
 def _label_column(y, label_property):
@@ -456,12 +456,13 @@ class GraphDataset:
     #def sample_batch(self, batch_size):
     #    return self.batch(self.train_idx[torch.randint(0, len(self.train_idx), (batch_size,))])
 
+def get_dataset(name="qm9", subset_size=None, aromatic=None, label_property=None):
+    """aromatic=None: the dataset's default (qm9 / qm9h no aromatic, moses aromatic as the reference impl.). See _get_dataset."""
+    return _get_dataset(name, subset_size, resolve_aromatic(name, aromatic), label_property)
+
 
 @lru_cache(maxsize=None)
-def get_dataset(name="qm9", subset_size=None, aromatic=False, label_property=None):
-    """--subset_size: QM9 (qm9, qm9h) -> first N shuffle (seeded), each has own cache now;
-                      MOSES -> seeded subset of official train split (val/test split stay complete; evaluation caps them separately)
-    """
+def _get_dataset(name, subset_size, aromatic, label_property):
     info = get_info(name, aromatic)
     cache = load_cache(name, subset_size, aromatic)
     split = cache["split"]
@@ -476,6 +477,7 @@ def get_dataset(name="qm9", subset_size=None, aromatic=False, label_property=Non
         info, cache["atoms"], cache["masks"], cache["edge_vecs"], cache["smiles"], train_idx, split["val"],
         split["test"], train_flat,
         meta={"skipped": cache["skipped"], "skipped_duplicates": cache["skipped_duplicates"], "y_all": cache["y"],
+              "duplicate_graphs": cache.get("duplicate_graphs", 0),
               "invalid_graphs": cache.get("invalid_graphs", 0), "subset_size": subset_size},
     )
     if label_property is not None:

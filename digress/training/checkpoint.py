@@ -29,6 +29,7 @@ from digress.config import (
     WEIGHT_DECAY,
 )
 from digress.data.dataset import EpochSampler, get_dataset
+from digress.data.info import resolve_aromatic
 from digress.data.marginals import bootstrap_stats
 from digress.diffusion.discrete import make_diffusions
 from digress.features import FeatureConfig
@@ -48,7 +49,7 @@ LEGACY_SETTINGS = {"dataset": "qm9", "subset_size": QM9_SUBSET_SIZE, "aromatic":
 
 
 def default_settings(model_type):
-    return {"dataset": "qm9", "subset_size": None, "aromatic": False, "label_property": LABEL_PROPERTY,
+    return {"dataset": "qm9", "subset_size": None, "aromatic": None, "label_property": LABEL_PROPERTY,
             "diffusion_steps": DIFFUSION_STEPS, "transition": TRANSITION,
             "optimizer": "adamw" if model_type == "digress" else "adam",
             "weight_decay": WEIGHT_DECAY if model_type == "digress" else 0.0}
@@ -87,12 +88,11 @@ def checkpoint_settings(ckpt):
 
 
 def resolve_settings(requested, ckpt, model_type):
-    """Settings of the run: From checkpoint when resuming (explicit values, conflicting requests yield error);
-    Otherwise the requested values additionally to the defaults. requested maps keys to a value or None
-    (meaning not specified/ given)"""
     requested = {k: v for k, v in (requested or {}).items() if v is not None}
     if ckpt is None:
-        return {**default_settings(model_type), **requested}
+        settings = {**default_settings(model_type), **requested}
+        settings["aromatic"] = resolve_aromatic(settings["dataset"], settings["aromatic"])  # None: dataset default
+        return settings
     settings = checkpoint_settings(ckpt)
     conflicts = {k: (settings[k], v) for k, v in requested.items() if settings.get(k) != v}
     if conflicts:
