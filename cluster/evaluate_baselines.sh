@@ -17,6 +17,7 @@ set -e
 
 export DATASETS_DATASET_DIR=/home/space/datasets/qm9_pyg
 export MOSES_DIR=${MOSES_DIR:-/home/space/datasets/moses}
+export DATA_WORKERS=${SLURM_CPUS_PER_TASK:-4}
 
 apptainer run \
     --bind "$DATASETS_DATASET_DIR:$DATASETS_DATASET_DIR:ro" \
