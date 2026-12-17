@@ -1,8 +1,9 @@
 #!/bin/bash -l
 #SBATCH --job-name=prepare_data
 #SBATCH --partition=gpu-teaching-2h
-#SBATCH --gpus-per-node=1
+#SBATCH --gpus-per-node=0
 #SBATCH --cpus-per-task=8
+#SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
 # Builds the dataset cache in outputs/cache/ from the MOSES csv files in $MOSES_DIR. No GPU is used; swap the
 # partition / --gpus-per-node for a CPU partition if your account has one.

@@ -4,7 +4,7 @@
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --constraint="80gb"
+#SBATCH --constraint="80gb|40gb"
 #SBATCH --output=logs/%x_%j.out
 # usage (from the repo root):
 #   sbatch --account=<account> --job-name=gt_10k \

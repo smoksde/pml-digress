@@ -1,7 +1,7 @@
 #!/bin/bash -l
 #SBATCH --job-name=evaluate_baselines
 #SBATCH --partition=gpu-teaching-2h
-#SBATCH --gpus-per-node=1
+#SBATCH --gpus-per-node=0
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out

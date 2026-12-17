@@ -1,8 +1,9 @@
 #!/bin/bash -l
 #SBATCH --job-name=report_runs
 #SBATCH --partition=gpu-teaching-2h
-#SBATCH --gpus-per-node=1
+#SBATCH --gpus-per-node=0
 #SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
 # lastly: figures and tables comparing up to 3 runs of the same dataset (loss curves, sample quality,
 # test loss by t, denoising,...). 
