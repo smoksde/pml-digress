@@ -18,6 +18,8 @@
 # For question of efficiently re-train once new samples become available?
 #   --> resubmit with the same run name resumes from `last.pt`
 # MOSES dataset: build the cache once with cluster/prepare_data.sh before the training, either on repo root or maybe /home/space/datasets/ ?
+#Using all extra feat.´and molecular feat (so same as in paper: qm9 validity 0.99 reached after ~30mins, so set --max-minutes 35, qm9h: ~59 mins for 0.95 as paper, so set --max-minutes 65
+# moses:6 epochs + started epoch not done, 5h on a100 40gb (mig40 SLURM gpu) -- can be resumed, will do later ?)
 set -e
 
 export DATASETS_DATASET_DIR=/home/space/datasets/qm9_pyg
