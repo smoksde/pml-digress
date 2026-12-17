@@ -11,6 +11,7 @@ from digress.config import (
     GRAD_CLIP,
     RANDOM_SEED,
     SAMPLE_INTERVAL,
+    VAL_BY_T,
     VAL_INTERVAL,
     VAL_SIZE,
 )
@@ -65,8 +66,13 @@ def build_parser():
     tr.add_argument("--grad-clip", type=float, default=GRAD_CLIP,
                     help="max gradient norm; default / 0: off, as in the reference")
     tr.add_argument("--val-interval", type=int,
-                    help=f"epochs between validation passes (val CE and val NLL; default {VAL_INTERVAL}). Validations "
-                         f"on the whole val split rank the {CHECKPOINT_TOP_K} epoch_XXXX.pt checkpoints by val NLL")
+                    help="epochs between validation passes (val CE and val NLL; default per dataset as the reference: "
+                         + ", ".join(f"{k} {v}" for k, v in VAL_INTERVAL.items())
+                         + f"). Validations on the whole val split rank the {CHECKPOINT_TOP_K} epoch_XXXX.pt "
+                           "checkpoints by val NLL")
+    tr.add_argument("--val-by-t", action=argparse.BooleanOptionalAction, default=VAL_BY_T,
+                    help="also report the val CE at fixed t = 1, 100, ..., T on every validation (one extra forward "
+                         "pass over the val split per t; default off, as the reference)")
     tr.add_argument("--sample-interval", type=int,
                     help="epochs between sample-quality evaluations (default per dataset: "
                          + ", ".join(f"{k} {v}" for k, v in SAMPLE_INTERVAL.items()) + ")")
@@ -89,7 +95,7 @@ def main():
     args = build_parser().parse_args()
     cfg = TrainConfig(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr, seed=args.seed,
                       edge_loss_weight=args.edge_loss_weight, grad_clip=args.grad_clip,
-                      val_interval=args.val_interval, sample_interval=args.sample_interval,
+                      val_interval=args.val_interval, sample_interval=args.sample_interval, val_by_t=args.val_by_t,
                       checkpoint_interval=args.checkpoint_interval, eval_samples=args.eval_samples,
                       val_size=args.val_size, max_minutes=args.max_minutes, ema_decay=args.ema_decay)
     features = FeatureConfig(args.extra_features, args.molecular_features, args.node_index_features)

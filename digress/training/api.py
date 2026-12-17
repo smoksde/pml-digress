@@ -47,7 +47,7 @@ def _fill_defaults(cfg, model_type, dataset):
                    batch_size=preset["batch_size"] if cfg.batch_size is None else cfg.batch_size,
                    epochs=preset["epochs"] if cfg.epochs is None else cfg.epochs,
                    val_size=VAL_SIZE[dataset] if cfg.val_size is None else cfg.val_size,
-                   val_interval=VAL_INTERVAL if cfg.val_interval is None else cfg.val_interval,
+                   val_interval=VAL_INTERVAL[dataset] if cfg.val_interval is None else cfg.val_interval,
                    sample_interval=SAMPLE_INTERVAL[dataset] if cfg.sample_interval is None else cfg.sample_interval,
                    eval_samples=EVAL_SAMPLES[dataset] if cfg.eval_samples is None else cfg.eval_samples)
 

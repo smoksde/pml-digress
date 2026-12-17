@@ -23,7 +23,7 @@ def evaluate_run(run, edge_weight, n_samples=None, max_test=TEST_EVAL_SIZE, dist
     data = run.data
     n_samples = FINAL_SAMPLES[run.info.name] if n_samples is None else n_samples
     test_idx = subsample(data.test_idx, max_test)
-    losses = split_vlb(run, edge_weight, test_idx, "test")
+    losses = split_vlb(run, edge_weight, test_idx, "test", by_t=True)  # test_t<t>_ce feed the test-loss-by-t figure
     samples, (atoms, adj, mask) = sample_quality(run, n_samples, data.test_idx)
     smiles = [relaxed_smiles(a, b, m, run.info) for a, b, m in zip(atoms, adj, mask)]
     reference, floor = per_entry_reference(run, edge_weight, val_ts(run.T))

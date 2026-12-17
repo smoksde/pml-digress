@@ -109,13 +109,14 @@ WEIGHT_DECAY = 1e-12  # DiGress authors AdamW default
 EDGE_LOSS_WEIGHT = 5.0  # DiGress paper
 GRAD_CLIP = None # reference not clipping
 
-# Validation schedule.
-# The reference validates every 5 epochs on QM9 and
-# every epoch on MOSES, samples every 4th validation. We validate every epoch on all datasets and generate samples
-# every 5 epochs on QM9 / qm9h (as to make it a bit less expensive overall and since we have more epochs than on the
-# bigger dataset and every 4 then for mose as the reference does
-VAL_INTERVAL = 1  # epochs between validation passes (val CE, val NLL, top-k checkpoint ranking)
-SAMPLE_INTERVAL = {"qm9": 2, "qm9h": 2, "moses": 2}  # sample ever x epochs and do sample-quality evaluation
+# Validation schedule, as the reference: it validates every 5 epochs on QM9 (general.check_val_every_n_epochs in
+# general_default.yaml) and every epoch on MOSES, and samples every 4th
+# validation.
+VAL_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 1}  # epochs between validation passes (val CE, val NLL, top-k ranking)
+SAMPLE_INTERVAL = {"qm9": 20, "qm9h": 20, "moses": 4}  # epochs between sample-quality evaluations
+# the val CE at the fixed t of VAL_T_FRACTIONS during training: one extra forward pass over the val split per t.
+# Off by default (the reference has no such pass); the test evaluation always reports it.
+VAL_BY_T = False
 CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also saves mid-epoch
 # molecules sampled at each sample quality evaluation during training (reference: general.samples_to_generate)
 EVAL_SAMPLES = {"qm9": 512, "qm9h": 512, "moses": 256}

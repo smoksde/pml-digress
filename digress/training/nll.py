@@ -93,7 +93,7 @@ def vlb_batch(run, batch, t, edge_weight):
     return terms, ce
 
 
-def split_vlb(run, edge_weight, idx, prefix, by_t=True, batch_size=500):
+def split_vlb(run, edge_weight, idx, prefix, by_t=False, batch_size=500):
     from digress.training.loop import _evaluating, val_ts
 
     data = run.data

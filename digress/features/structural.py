@@ -2,16 +2,16 @@
 Inputs: E (bs, n, n, de) one-hot noisy bonds with zero rows on the diagonal / padding,
         node_mask (bs, n) bool.
 Analogous to author's code (see in /src/diffusion/extra_features.py of original DiGress reference implementation).
-Using float64 (no assertions as in reference implementation by authors)
+Using float32 ! (no assertions as in reference implementation by authors)
 Graphs are padded not to `max_atoms` but the max per batch.
 """
 import torch
 
 
 def _adjacency(E, node_mask):
-    """0/1 adjacency of the real atoms (any bond class)"""
-    mask = node_mask.to(torch.float64)
-    return E[..., 1:].sum(dim=-1).to(torch.float64) * mask.unsqueeze(1) * mask.unsqueeze(2)
+    """0/1 adjacency of the real atoms (any bond class), float32."""
+    mask = node_mask.to(torch.float32)
+    return E[..., 1:].sum(dim=-1).to(torch.float32) * mask.unsqueeze(1) * mask.unsqueeze(2)
 
 
 def _diag(M):
@@ -75,8 +75,7 @@ def k_cycles(adj):
 
 
 def node_cycle_features(E, node_mask):
-    """NodeCycleFeatures: cycle counts / 10, capped at 1
-    Returns (bs, n, 3) and (bs, 4) (float64)!"""
+    """NodeCycleFeatures: cycle counts / 10, capped at 1. Returns (bs, n, 3) and (bs, 4), float32."""
     x, y = k_cycles(_adjacency(E, node_mask))
     x = x * node_mask.unsqueeze(-1)
     return (x / 10).clamp(max=1), (y / 10).clamp(max=1)
@@ -156,7 +155,7 @@ class StructuralFeatures:
         self.mode, self.max_atoms = mode, max_atoms
 
     def __call__(self, E, node_mask):
-        n = node_mask.sum(dim=1, keepdim=True).to(torch.float64) / self.max_atoms
+        n = node_mask.sum(dim=1, keepdim=True).to(torch.float32) / self.max_atoms
         x_cycles, y_cycles = node_cycle_features(E, node_mask)
         if self.mode == "cycles":
             return x_cycles, torch.hstack((n, y_cycles))

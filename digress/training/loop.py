@@ -25,6 +25,7 @@ from digress.config import (
     LEARNING_RATE,
     RANDOM_SEED,
     REFERENCE_SIZE,
+    VAL_BY_T,
     VAL_T_FRACTIONS,
 )
 from digress.data.dataset import EpochSampler, subsample
@@ -50,6 +51,7 @@ class TrainConfig:
     grad_clip: float = GRAD_CLIP
     val_interval: int = None  # validation (CE + NLL), full validations rank the top-k checkpoints
     sample_interval: int = None  # sample quality, sampling epochs always validate on the whole split
+    val_by_t: bool = VAL_BY_T  # also the val CE at each fixed t of val_ts(T)
     checkpoint_interval: int = CHECKPOINT_INTERVAL  # last.pt
     eval_samples: int = None
     val_size: int = None  # cap on val molecules on non-sampling epochs, None or 0 = the whole val split
@@ -196,12 +198,11 @@ def train(run, run_dir, logger, cfg):
         val = None
         if is_due(epoch, cfg.val_interval, cfg.epochs):
             full = sampling or len(val_subset) == len(data.val_idx)
-            val = split_vlb(run, cfg.edge_loss_weight, data.val_idx if full else val_subset, "val")
+            val = split_vlb(run, cfg.edge_loss_weight, data.val_idx if full else val_subset, "val", by_t=cfg.val_by_t)
             val["val_full"] = int(full)
-            # train_eval = split_vlb(run, cfg.edge_loss_weight, train_eval_idx, "train_eval", by_t=False) #also commented out
-            # see up train_eval (maybe also delete later for readability)
+            # train_eval = split_vlb(run, cfg.edge_loss_weight, train_eval_idx, "train_eval", by_t=False)
             if full:
-                run.last_full_val = (val["val_nll"], epoch)  # stored in the checkpoints from now on
+                run.last_full_val = (val["val_nll"], epoch)  # stored in the checkpoints saved from now on
         logger.log_epoch(epoch, cfg.epochs, run.opt.param_groups[0]["lr"], val)
         if val is not None and val["val_full"]:
             update_top_k(run, ckpt_dir, epoch, val["val_nll"])
