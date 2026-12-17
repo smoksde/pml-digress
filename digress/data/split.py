@@ -30,7 +30,7 @@ class SplitCheck:
     n_train: int
     n_val: int
     n_test: int
-    skipped_duplicates: int
+    duplicate_graphs: int
     leaked_val_graphs: int
     leaked_test_graphs: int
     atom_count_distance: float
@@ -91,7 +91,7 @@ def check_split(scan, subset_size=None):
         n_train=len(train),
         n_val=len(val),
         n_test=len(test),
-        skipped_duplicates=data.meta["skipped_duplicates"],
+        duplicate_graphs=data.meta["duplicate_graphs"],
         leaked_val_graphs=sum(s in train_set for s in val),
         leaked_test_graphs=sum(s in train_set for s in test),
         atom_count_distance=_atom_count_distance(scan, data),
@@ -101,3 +101,4 @@ def check_split(scan, subset_size=None):
             train_fps[:BASELINE_SIZE], train_fps, exclude_self=True
         ),
     )
+

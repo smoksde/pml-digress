@@ -10,7 +10,7 @@ from digress.report.runinfo import run_info
 from digress.report.style import BLUE, FULL_WIDTH, HALF_WIDTH, INK, INK_2, MUTED, ORANGE, figure, save_figures
 from digress.report.tables import Table, fmt_count as _count, fmt_n as _n, fmt_pct as _pct, format_table, write_tables
 
-SETTINGS = ("MAX_ATOMS", "QM9_SUBSET_SIZE", "TRAIN_FRACTION", "VAL_FRACTION", "RANDOM_SEED", "LABEL_PROPERTY")
+SETTINGS = ("MAX_ATOMS", "QM9_SUBSET_SIZE", "QM9_TRAIN_SIZE", "QM9_TEST_FRACTION", "RANDOM_SEED", "LABEL_PROPERTY")
 
 
 def scan_tables(scan):
@@ -43,7 +43,7 @@ def scan_tables(scan):
 def split_tables(c):
     subset = Table("subset", "Training subset and its split.", ("Quantity", "Value"),
                    [("molecules in subset", _n(c.size)),
-                    ("duplicate graphs skipped while sampling", _n(c.skipped_duplicates)), ("train", _n(c.n_train)), ("validation", _n(c.n_val)), ("test", _n(c.n_test)),
+                    ("duplicate graphs (kept, as the reference)", _n(c.duplicate_graphs)), ("train", _n(c.n_train)), ("validation", _n(c.n_val)), ("test", _n(c.n_test)),
                     ("validation graphs also in train", _count(c.leaked_val_graphs, c.leaked_val_graphs / c.n_val)),
                     ("test graphs also in train", _count(c.leaked_test_graphs, c.leaked_test_graphs / c.n_test)),
                     ("atom-count distance to full set (TV)", f"{c.atom_count_distance:.4f}")])
