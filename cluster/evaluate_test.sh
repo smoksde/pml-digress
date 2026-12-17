@@ -3,6 +3,7 @@
 #SBATCH --partition=gpu-teaching-2h
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
 # Per run, after ran cluster/train.sh: test CE, test NLL, denoising metrics and sample quality of the
 # final weights (last.pt, as the reference implementation tests right after training; --checkpoint epoch_XXXX.pt

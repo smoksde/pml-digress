@@ -1,8 +1,9 @@
 #!/bin/bash -l
 #SBATCH --job-name=evaluate_baselines
 #SBATCH --partition=gpu-teaching-2h
-#SBATCH --gpus-per-node=0
+#SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
 # Once per dataset (variant), again after data changes: non-learned baselines, with 16 drawn
 # samples each (img). Writes baseline_results.json and <baseline>.png to outputs/baselines/<dataset>[_sub<N>][_arom]/.
