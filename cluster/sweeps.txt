@@ -1,0 +1,17 @@
+# One-value-at-a-time sweeps for cluster/sweep.sh: one line per parameter, "<parameter> <value> <value> ...".
+# Every value becomes its own run in which only that parameter differs from the defaults,
+# named <model>_<dataset>_<parameter>_<value>, e.g. digress_qm9_batch_size_256.
+# <parameter> is a flag of digress.cli.train without the leading "--". Lines starting with # and
+# text after a # are comments and ignored. Edit the values below/ comment out to select values to change. Numbers in brackets are qm9 defaults.
+# Boolean parameters can take true / false: aromatic, val-by-t (as --x / --no-x, e.g. --aromatic or --no-aromatic, ..),
+# molecular-features, node-index-features (flag only; false is the default and is skipped).
+
+batch-size        256 512 2048        # [1024]
+lr                5e-5 1e-4 5e-4 1e-3 # [2e-4]
+n-layers          3 6 12              # [9]
+hidden-dim        128 512             # [256]  width dx
+dropout           0.0 0.2             # [0.1]
+diffusion-steps   100 200 1000        # [500]  T
+transition        uniform             # [marginal]
+edge-loss-weight  1 2 10              # [5.0]
+weight-decay      1e-6 1e-2           # [1e-12]

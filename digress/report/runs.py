@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 import torch
+from matplotlib.lines import Line2D
 
 from digress.data.info import get_info
 from digress.evaluation.metrics import failure_breakdown
@@ -57,12 +58,13 @@ def _colors(runs):
 
 def loss_curves(runs):
     fig, axes = figure(FULL_WIDTH, 2.0, 1, 4, sharex=True)
-    for run, color in zip(runs, _colors(runs)):
+    colors = _colors(runs)
+    for run, color in zip(runs, colors):
         for ax, part in zip(axes[:3], ("loss", "atom", "bond")):
             ax.plot(*_col(run["metrics"], f"train_{part}_ce"), color=color, lw=1.0, alpha=0.45)
-            # train_eval pass switched off (digress.training.loop); older runs still have the column    #deativated/ commented out, maybe remove later
+            # train_eval pass switched off (digress.training.loop); older runs still have the column
             # ax.plot(*_col(run["metrics"], f"train_eval_{part}_ce"), color=color, ls="--")
-            ax.plot(*_col(run["metrics"], f"val_{part}_ce"), color=color, label=run["name"])
+            ax.plot(*_col(run["metrics"], f"val_{part}_ce"), color=color)
         rows = [r for r in run["metrics"] if "val_nll" in r]
         full = [r for r in rows if r.get("val_full", 1)]
         subset = [r for r in rows if not r.get("val_full", 1)]
@@ -73,10 +75,14 @@ def loss_curves(runs):
     for ax, title in zip(axes, titles):
         ax.set(title=title, xlabel=_xlabel(runs, "metrics"))
         ax.grid(True, axis="y")
-    axes[0].legend(title="solid: val\nfaint: train (running)")
+    # one legend below the four panels (a single panel is too narrow for it): a colour per run, then the line styles
+    handles = [Line2D([], [], color=color, label=run["name"]) for run, color in zip(runs, colors)]
+    handles += [Line2D([], [], color=INK_2, label="solid: validation"),
+                Line2D([], [], color=INK_2, lw=1.0, alpha=0.45, label="faint: train (running)")]
     axes[3].text(0.98, 0.98, "faint: val subset", transform=axes[3].transAxes, ha="right", va="top", fontsize=6,
                  color=INK_2)
     fig.tight_layout()
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=min(len(handles), 3))
     return fig
 
 

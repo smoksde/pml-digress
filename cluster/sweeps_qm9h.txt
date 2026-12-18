@@ -1,0 +1,12 @@
+# qm9h sweep for cluster/sweep.sh (picked automatically with --dataset qm9h). Format: see cluster/sweeps.txt.
+# qm9h defaults: batch-size 512, lr 2e-4, weight-decay 1e-12, edge-loss-weight 5.0, n-layers 7, diffusion-steps 500, transition marginal, no --node-index-features
+# A value equal to its default would repeat the run digress_qm9h_default those are commented out.
+
+batch-size          256 1024 #512
+lr                  1e-4 5e-4 #2e-4
+weight-decay        0 #1e-12
+edge-loss-weight    1.0 #5.0
+n-layers            3 5 #7
+diffusion-steps     100 250 #500
+transition          uniform     # default marginal
+node-index-features true      # default without
