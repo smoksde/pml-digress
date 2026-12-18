@@ -10,7 +10,7 @@ the "NLL" sums over atoms and pairs, has no lambda, and weights noise levels by 
 import torch
 import torch.nn.functional as F
 
-from digress.config import DEVICE
+from digress.config import DEVICE, LOSS_EVAL_BATCH_SIZE
 from digress.data.graphs import edge_mask_from_nodes
 from digress.training.loss import compute_loss, denoise_loss, forward_noisy, noise_classes, prepare_batch
 
@@ -93,10 +93,17 @@ def vlb_batch(run, batch, t, edge_weight):
     return terms, ce
 
 
-def split_vlb(run, edge_weight, idx, prefix, by_t=False, batch_size=500):
-    from digress.training.loop import _evaluating, val_ts
+def split_vlb(run, edge_weight, idx, prefix, by_t=False, batch_size=None):
+    """One evaluation pass over a split with seeded noise, in batches of batch_size graphs (default: the reference's
+    val / test batch size for the dataset, LOSS_EVAL_BATCH_SIZE). Returns a flat dict:
+    <prefix>_loss_ce / _atom_ce / _bond_ce   training loss (CE), mean over batches weighted by graphs
+    <prefix>_nll                             NLL bound, per-graph mean (nat. units per molecule; selection metric)
+    <prefix>_<part>_nll                      its parts; X_kl / E_kl already times T, as the reference logs them
+    <prefix>_t<t>_ce                         CE at each fixed t in val_ts(T) (with by_t)"""
+    from digress.training.loop import _evaluating, val_ts  # loop imports this module
 
     data = run.data
+    batch_size = batch_size or LOSS_EVAL_BATCH_SIZE[run.info.name]
     out = {}
 
     def batches():

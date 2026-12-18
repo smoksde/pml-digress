@@ -44,3 +44,4 @@ def evaluate_run(run, edge_weight, n_samples=None, max_test=TEST_EVAL_SIZE, dist
 def save_samples(path, atoms, adj, mask, smiles):
     torch.save({"atoms": atoms, "adj": adj, "mask": mask}, path)
     path.with_suffix(".smi").write_text("\n".join(s or "" for s in smiles) + "\n")
+

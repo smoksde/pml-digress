@@ -131,6 +131,10 @@ CHECKPOINT_TOP_K = 5  # epoch checkpoints kept, ranked by val NLL (reference: Mo
 
 
 TEST_EVAL_SIZE = None  # cap on test molecules for test loss / denoising metrics at the end, using None-> entire test split
+# graphs per batch of the val / test CE and NLL passes (digress.training.nll.split_vlb): the reference's val and test
+# loaders use train.batch_size of the experiment config (qm9_no_h 1024, qm9_with_h 512, moses 256), whatever model is
+# evaluated
+LOSS_EVAL_BATCH_SIZE = {name: preset["batch_size"] for name, preset in DIGRESS_TRAIN_PRESETS.items()}
 REFERENCE_SIZE = None  # cap on reference molecules (real molecules, so test split molecules) for histogram TVs and (SNN/Frag/Scaf --> molesets? maybe later)
 # during a sampling-epoch, using None --> using entire test split
 
