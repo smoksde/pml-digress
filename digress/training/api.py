@@ -1,9 +1,4 @@
-"""
-new file: api.py
-
-One combined entry for training shared by both python -m digress.cli.train and train_apply.train_apply
-
-"""
+"""One entry point for training, shared by `python -m digress.cli.train` and `train_apply.train_apply`."""
 import random
 from dataclasses import asdict, replace
 
@@ -40,6 +35,8 @@ def run_description(run, run_name, cfg):
 
 
 def _fill_defaults(cfg, model_type, dataset):
+    """cfg with lr / batch_size / epochs = None replaced by the model's defaults, and val_size / val_interval /
+    sample_interval / eval_samples = None by the dataset's (the same for every model)."""
     preset = DIGRESS_TRAIN_PRESETS[dataset] if model_type == "digress" else {"lr": LEARNING_RATE,
                                                                              "batch_size": BATCH_SIZE,
                                                                              "epochs": TRAIN_EPOCHS}
@@ -54,16 +51,13 @@ def _fill_defaults(cfg, model_type, dataset):
 
 def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=None, aromatic=None,
                  diffusion_steps=None, transition=None, optimizer=None, weight_decay=None, hidden_dim=None,
-                 n_layers=None, dropout=None, features=None, runs_dir=RUNS_DIR):
-    """
-    Trains or resumes outputs/runs/<run_name>. cfg fields left None take the checkpoint's values when
-    resuming and defaults otherwise; cfg.lr/cfg.batch_size = None take the model/dataset presets.
-
-    Runs of former step-based loop cannot be resumed!
-
-    Model args (model, hidden_dim, n_layers, dropout, features) only apply to new runs.
-    Returns (run, run_dir, finished)
-    """
+                 n_layers=None, dropout=None, features=None, n_heads=None, runs_dir=RUNS_DIR):
+    """Trains (or resumes) outputs/runs/<run_name>. Arguments left as None take the checkpoint's value when
+    resuming and the defaults otherwise; cfg fields left as None (lr, batch_size, epochs, val_size, val_interval,
+    sample_interval, eval_samples) take the model/dataset presets. Runs of the former step-based training loop cannot be resumed.
+    Model arguments (model, hidden_dim, n_layers, n_heads, dropout, features) only apply to new runs; asking a resumed run for
+    a different model or for extra features it was not built with is an error.
+    Returns (run, run_dir, finished)."""
     cfg = cfg or TrainConfig(lr=None, batch_size=None)
     run_dir = runs_dir / run_name
     (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
@@ -90,7 +84,7 @@ def run_training(run_name, cfg=None, *, model=None, dataset=None, subset_size=No
         raise ValueError(f"run {run_name!r} uses extra features {conflict[0]}, not the requested {conflict[1]}; "
                          "use a new run name")
     run = build_run(ckpt, cfg.lr, settings, model_type, hidden_dim=hidden_dim, n_layers=n_layers, dropout=dropout,
-                    features=features)
+                    features=features, n_heads=n_heads)
     if run.sampler is not None:
         position = f", {run.sampler.position}/{len(run.data.train_idx)} molecules into the next" \
             if run.sampler.position and not run.sampler.epoch_done else ""

@@ -151,7 +151,8 @@ def save_checkpoint(path, run, epoch, logger_window=None):
 
 
 
-def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layers=None, dropout=None, features=None):
+def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layers=None, dropout=None, features=None,
+              n_heads=None):
     """Rebuilds a run from a checkpoint, or creates a new one from `settings` (see resolve_settings)."""
     if ckpt is not None:
         settings = checkpoint_settings(ckpt) if settings is None else settings
@@ -161,27 +162,27 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
     else:
         y_dim = 1 if settings["label_property"] else 0
         model_config = new_model_config(model_type, settings["dataset"], settings["diffusion_steps"], y_dim,
-                                        hidden_dim, n_layers, dropout, features)
+                                        hidden_dim, n_layers, dropout, features, n_heads)
     model = create_model(model_config, data.info).to(DEVICE)
     opt = make_optimizer(model, settings["optimizer"], lr, settings["weight_decay"])
     if ckpt is not None:
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
-        for group in opt.param_groups:
+        for group in opt.param_groups:  # the learning rate is a training argument, not part of the run
             group["lr"] = lr
         marginals = {k: ckpt[k] for k in MARGINAL_KEYS}
     else:
         marginals = dict(zip(MARGINAL_KEYS, bootstrap_stats(data)))
     run = Run(model, opt, model_config, marginals,
               *make_diffusions(marginals, settings["transition"], settings["diffusion_steps"]), data, settings)
-    if ckpt is not None:  # step-based checkpoints still load for evaluation. api refuses to resume them
+    if ckpt is not None:  # step-based checkpoints (no "epoch") still load for evaluation; api refuses to resume them
         run.start_epoch = ckpt.get("epoch", 0)
         # checkpoints of runs that ranked by val CE (best.pt, no "selection") start an empty val-NLL ranking
         if ckpt.get("selection") == SELECTION:
             run.top_k = [tuple(entry) for entry in ckpt.get("top_k", [])]
             if ckpt.get("val_nll") is not None:
                 run.last_full_val = (ckpt["val_nll"], ckpt["val_nll_epoch"])
-        if ckpt.get("sampler"):  # continue interrupted epoch in same order
+        if ckpt.get("sampler"):  # continue the interrupted epoch in the same order
             run.sampler = EpochSampler(data.train_idx, **ckpt["sampler"])
     return run
 

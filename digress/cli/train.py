@@ -1,6 +1,3 @@
-"""
-changes: argparser update, groups
-"""
 import argparse
 
 from digress.config import (
@@ -43,8 +40,10 @@ def build_parser():
 
     model = parser.add_argument_group("model (new runs only)")
     model.add_argument("--model", choices=sorted(MODEL_REGISTRY), help="default: digress")
-    model.add_argument("--hidden-dim", type=int, help="width (digress: dx)")
+    model.add_argument("--hidden-dim", type=int, help="width (digress: sets dx and dim_ffX; must be divisible by "
+                                                      "--n-heads)")
     model.add_argument("--n-layers", type=int, help="digress / simple_graph_transformer depth")
+    model.add_argument("--n-heads", type=int, help="digress only: attention heads (default 8; must divide dx)")
     model.add_argument("--dropout", type=float, help="digress only (default 0.1)")
     model.add_argument("--extra-features", choices=STRUCTURAL, default="none",
                        help="structural/spectral features of the noisy graph, recomputed at every step (default: none; "
@@ -102,9 +101,8 @@ def main():
     run_training(args.run_name, cfg, model=args.model, dataset=args.dataset, subset_size=args.subset_size,
                  aromatic=args.aromatic, diffusion_steps=args.diffusion_steps, transition=args.transition,
                  optimizer=args.optimizer, weight_decay=args.weight_decay, hidden_dim=args.hidden_dim,
-                 n_layers=args.n_layers, dropout=args.dropout, features=features)
+                 n_layers=args.n_layers, dropout=args.dropout, features=features, n_heads=args.n_heads)
 
 
 if __name__ == "__main__":
     main()
-

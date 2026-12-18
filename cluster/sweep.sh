@@ -55,7 +55,7 @@ if [[ -z "$SWEEPS" ]]; then SWEEPS=cluster/sweeps_$DATASET.txt; [[ -f "$SWEEPS" 
 [[ -f "$SWEEPS" ]] || { echo "sweeps file $SWEEPS not found" >&2; exit 2; }
 
 # flags of digress.cli.train that may be swept (the others are set by --dataset / --model or are not hyperparameters)
-SWEEPABLE=" subset-size aromatic diffusion-steps transition optimizer weight-decay hidden-dim n-layers dropout
+SWEEPABLE=" subset-size aromatic diffusion-steps transition optimizer weight-decay hidden-dim n-layers n-heads dropout
  extra-features molecular-features node-index-features epochs lr batch-size seed edge-loss-weight grad-clip
  val-interval val-by-t sample-interval eval-samples val-size "
 BOOL_OPTIONAL=" aromatic val-by-t "          # --x / --no-x

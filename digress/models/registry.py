@@ -1,7 +1,3 @@
-"""
-changes: adding in support for new model, new_model_config() moved from checkpoint.py.
-create_mode() gets sizes from info. 
-"""
 import copy
 
 from digress.config import DIGRESS_PRESETS, M1_MODEL_PARAMS
@@ -20,7 +16,9 @@ MODEL_REGISTRY = {
 
 
 def new_model_config(model_type, dataset, diffusion_steps, y_dim=0, hidden_dim=None, n_layers=None, dropout=None,
-                     features=None):
+                     features=None, n_heads=None):
+    """Model config of a new run. `features` is a FeatureConfig (DiGress only), `n_heads` the number of
+    attention heads (DiGress only; must divide dx)"""
     if model_type not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model type {model_type!r}; supported types: {', '.join(sorted(MODEL_REGISTRY))}")
     features = features or FeatureConfig()
@@ -30,16 +28,24 @@ def new_model_config(model_type, dataset, diffusion_steps, y_dim=0, hidden_dim=N
             params["n_layers"] = n_layers
         if hidden_dim is not None:
             params["hidden_dims"]["dx"] = params["hidden_dims"]["dim_ffX"] = hidden_dim
+        if n_heads is not None:
+            params["hidden_dims"]["n_head"] = n_heads
+        dx, heads = params["hidden_dims"]["dx"], params["hidden_dims"]["n_head"]
+        if heads < 1 or dx % heads:
+            raise ValueError(f"the number of attention heads ({heads}) must divide the node width dx ({dx})")
         if dropout is not None:
             params["dropout"] = dropout
         params.update(diffusion_steps=diffusion_steps, y_dim=y_dim, features=features.to_dict())
         return {"type": model_type, "params": params}
 
+    if n_heads is not None:
+        raise ValueError("--n-heads is only supported by the 'digress' model")
     if features.any:
         raise ValueError("extra features are only supported by the 'digress' model")
     if dropout is not None:
         raise ValueError("--dropout is only supported by the 'digress' model")
     params = {"time_dim": M1_MODEL_PARAMS["time_dim"], "y_dim": y_dim}
+    # as in M1: the MLP uses the configured width, the other M1 models their own default unless overridden
     if model_type == "mlp" or hidden_dim is not None:
         params["hidden_dim"] = hidden_dim or M1_MODEL_PARAMS["hidden_dim"]
     if n_layers is not None:
