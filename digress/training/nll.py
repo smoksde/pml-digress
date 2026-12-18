@@ -94,8 +94,9 @@ def vlb_batch(run, batch, t, edge_weight):
 
 
 def split_vlb(run, edge_weight, idx, prefix, by_t=False, batch_size=None):
-    """One evaluation pass over a split with seeded noise, in batches of batch_size graphs (default: the reference's
-    val / test batch size for the dataset, LOSS_EVAL_BATCH_SIZE). Returns a flat dict:
+    """One evaluation pass over a split with newly drawn t and noise (as the reference, so repeated passes over the same
+    weights differ), in batches of batch_size graphs (default: the reference's val / test batch size for the dataset,
+    LOSS_EVAL_BATCH_SIZE). Returns a flat dict:
     <prefix>_loss_ce / _atom_ce / _bond_ce   training loss (CE), mean over batches weighted by graphs
     <prefix>_nll                             NLL bound, per-graph mean (nat. units per molecule; selection metric)
     <prefix>_<part>_nll                      its parts; X_kl / E_kl already times T, as the reference logs them

@@ -83,10 +83,10 @@ def train_step(run, batch_size, edge_weight, grad_clip):
 
 @contextmanager
 def _evaluating(model):
+    # removed re-seeding, now drawing each time new same as reference.
     was_training = model.training
     model.eval()
-    with torch.no_grad(), torch.random.fork_rng(devices=[torch.cuda.current_device()] if torch.cuda.is_available() else []):
-        torch.manual_seed(RANDOM_SEED)
+    with torch.no_grad():
         yield
     model.train(was_training)
 
@@ -165,7 +165,7 @@ def train(run, run_dir, logger, cfg):
     data = run.data
     ckpt_dir = run_dir / "checkpoints"
     val_subset = subsample(data.val_idx, cfg.val_size or None)  # fixed (seeded) subset for non-sampling epochs
-    # train_eval pass (CE on a fixed train subset with seeded noise) commented out, reference does not do it/ overfit
+    # train_eval pass (CE on a fixed train subset ) commented out, reference does not do it/ overfit
     # check from before, maybe remove later for readability/ to avoid confusion
     # train_eval_idx = subsample(data.train_idx, len(val_subset))
     if run.sampler is None:  # new run
