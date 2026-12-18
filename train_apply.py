@@ -20,6 +20,7 @@ from digress.config import (
     GRAD_CLIP,
     RANDOM_SEED,
     TEST_EVAL_SIZE,
+    VAL_BY_T,
 )
 from digress.data.info import resolve_aromatic
 from digress.features import FeatureConfig
@@ -56,13 +57,13 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
                 val_interval=None, sample_interval=None, eval_samples=None, val_size=None,
                 max_minutes=None, seed=RANDOM_SEED,
                 # evaluation
-                num_samples=None, max_test=TEST_EVAL_SIZE, distribution_metrics=True):
+                num_samples=None, max_test=TEST_EVAL_SIZE, distribution_metrics=True, by_t=VAL_BY_T):
     """Train `method` on `dataset` and return predictions for its test split.
 
     Returns a dict with
       samples:   (atoms, adj, mask) of `num_samples` generated graphs (default: 10k QM9 / 25k MOSES, as in the paper)
       smiles:    their SMILES (relaxed validity, largest fragment; None = invalid)
-      metrics:   test CE (overall / per t), test NLL, sample quality, distribution metrics (digress.evaluation.test)
+      metrics:   test CE (overall; per t if by_t), test NLL, sample quality, distribution metrics (digress.evaluation.test)
       denoising: per-noise-level clean-graph prediction metrics on the test graphs
       run_dir, finished (False if stopped by max_minutes; call again with the same run_name to continue)
     """
@@ -74,7 +75,7 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}; choose from {METHODS}")
     features = FeatureConfig(extra_features, molecular_features, node_index_features)
-    aromatic = resolve_aromatic(dataset, aromatic)  # None: dataset default (moses: aromatic, as in the reference)
+    aromatic = resolve_aromatic(dataset, aromatic)
     run_name = run_name or _default_run_name(method, dataset, transition, features, aromatic, subset_size,
                                              diffusion_steps, seed)
     cfg = TrainConfig(epochs=epochs, batch_size=batch_size, lr=lr, seed=seed, edge_loss_weight=edge_loss_weight,
@@ -85,10 +86,10 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
         diffusion_steps=diffusion_steps, transition=transition, hidden_dim=hidden_dim, n_layers=n_layers,
         dropout=dropout, features=features)
 
-    # final weights after last fit
     _, final = load_run(run_dir / "checkpoints" / "last.pt")
     num_samples = num_samples or FINAL_SAMPLES[dataset]
-    results, samples, smiles = evaluate_run(final, edge_loss_weight, num_samples, max_test, distribution_metrics)
+    results, samples, smiles = evaluate_run(final, edge_loss_weight, num_samples, max_test, distribution_metrics,
+                                            by_t=by_t)
     save_samples(run_dir / "train_apply_samples.pt", *samples, smiles)
     return {"samples": samples, "smiles": smiles, "metrics": results, "denoising": results["denoising"],
             "run_dir": run_dir, "finished": finished}

@@ -13,7 +13,7 @@
 # - Use a GPU partition, the digress paper's values are used as -n defaults 10000 (QM9) / 25000 (MOSES).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/evaluate_test.sh <run_name> [--checkpoint epoch_0420.pt] [-n 1000] [...]
-# Other arguments are passed to digress.cli.evaluate_test (--max-test, --reference-size, --no-distribution, ...).
+# Other arguments are passed to digress.cli.evaluate_test (--max-test, --reference-size, --no-distribution, --by-t, ...).
 # WHEN EVALUATING MOSES::
 #OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 sbatch --account=<account> --mem=32G cluster/evaluate_test.sh digress_moses -n 2048 --max-test 20000 --reference-size 20000
 # for QM9 maybe also reduce -n from the default 10k, --max-test --reference-size ? --timing now first (qm9h and moses)

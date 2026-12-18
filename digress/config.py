@@ -115,7 +115,7 @@ GRAD_CLIP = None # reference not clipping
 VAL_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 1}  # epochs between validation passes (val CE, val NLL, top-k ranking)
 SAMPLE_INTERVAL = {"qm9": 20, "qm9h": 20, "moses": 4}  # epochs between sample-quality evaluations
 # the val CE at the fixed t of VAL_T_FRACTIONS during training: one extra forward pass over the val split per t.
-# Off by default (the reference has no such pass); the test evaluation always reports it.
+# Off by default (the reference has no such pass), the test evaluation also per default does not have it.
 VAL_BY_T = False
 CHECKPOINT_INTERVAL = 1  # epochs between last.pt saves; --max-minutes also saves mid-epoch
 # molecules sampled at each sample quality evaluation during training (reference: general.samples_to_generate)

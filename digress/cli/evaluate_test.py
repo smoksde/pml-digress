@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from digress.config import EDGE_LOSS_WEIGHT, REFERENCE_SIZE, TEST_EVAL_SIZE
+from digress.config import EDGE_LOSS_WEIGHT, REFERENCE_SIZE, TEST_EVAL_SIZE, VAL_BY_T
 from digress.evaluation.denoising import denoising_table
 from digress.evaluation.test import evaluate_run, save_samples
 from digress.report.tables import format_table
@@ -31,9 +31,12 @@ def main():
     parser.add_argument("-n", type=int,
                         help="molecules to sample for sample quality (default: 10000 QM9 / 25000 MOSES, as the paper)")
     parser.add_argument("--max-test", type=int, default=TEST_EVAL_SIZE,
-                        help="cap on test molecules for test CE / NLL / denoising metrics")
+                        help="cap on test molecules for test CE / NLL / denoising metrics (default: the whole test split)")
     parser.add_argument("--reference-size", type=int, default=REFERENCE_SIZE,
                         help="test molecules used as reference for SNN / Frag / Scaf / FCD")
+    parser.add_argument("--by-t", action=argparse.BooleanOptionalAction, default=VAL_BY_T,
+                        help="also report the test CE at fixed t = 1, 100, ..., T (one extra forward pass over the test "
+                             "split per t; feeds the test-loss-by-t figure; default off)")
     parser.add_argument("--no-distribution", action="store_true", help="skip SNN / Frag / Scaf / FCD / Filters")
     parser.add_argument("--edge-loss-weight", type=float, help="default: the value from the run's config.json")
     parser.add_argument("--out", type=Path, help="default: test_results.json in the run folder")
@@ -43,7 +46,7 @@ def main():
     run_dir = args.checkpoint.resolve().parent.parent
     edge_weight = _edge_weight(run_dir, args.edge_loss_weight)
     results, (atoms, adj, mask), smiles = evaluate_run(run, edge_weight, args.n, args.max_test,
-                                                       not args.no_distribution, args.reference_size)
+                                                       not args.no_distribution, args.reference_size, args.by_t)
     # epoch-based checkpoints store completed epochs; those of the former step-based loop only their step
     position = {"epoch": ckpt["epoch"]} if "epoch" in ckpt else {"step": ckpt.get("step")}
     # val NLL of the checkpoint's last full validation (None for checkpoints ranked by val CE or saved before one)
@@ -58,8 +61,10 @@ def main():
           f"bond {results['test_bond_ce']:.4f})")
     print(f"  test NLL {results['test_nll']:.2f} nats/molecule ("
           + ", ".join(f"{part} {results[f'test_{part}_nll']:.2f}" for part in NLL_PARTS) + ")")
-    print("test CE by t: " + "  ".join(f"{k.removeprefix('test_').removesuffix('_ce')} {v:.3f}"
-                                       for k, v in results.items() if k.startswith("test_t")))
+    by_t = {k: v for k, v in results.items() if k.startswith("test_t")}
+    if by_t:
+        print("test CE by t: " + "  ".join(f"{k.removeprefix('test_').removesuffix('_ce')} {v:.3f}"
+                                           for k, v in by_t.items()))
     print("samples: " + "  ".join(f"{k} {v:.3f}" for k, v in results["samples"].items() if k != "n"))
     if "distribution" in results:
         print("distribution: " + "  ".join(f"{k} {'-' if v is None else f'{v:.3f}'}"
@@ -74,3 +79,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -126,7 +126,8 @@ def _test_ts(run):
 
 
 def test_loss_by_t(runs):
-    tested = _tested(runs, "per_entry_reference")
+    # runs evaluated with --by-t only (the test CE by t is off by default now as well !)
+    tested = [run for run in _tested(runs, "per_entry_reference") if _test_ts(run)]
     if not tested:
         return None
     ref = tested[0]["test"]
