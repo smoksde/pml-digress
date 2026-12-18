@@ -34,7 +34,7 @@ from digress.diffusion.sampling import generate
 from digress.evaluation.metrics import distribution_distances, evaluate, graph_histograms
 from digress.models.conditioning import normalize
 from digress.training.checkpoint import save_checkpoint
-from digress.training.loss import denoise_loss
+from digress.training.loss import compute_loss, per_class_ce_sums, predict
 from digress.training.nll import split_vlb
 
 EPOCH_CKPT = re.compile(r"epoch_(\d+)\.pt$")
@@ -68,17 +68,18 @@ def val_ts(T, fractions=VAL_T_FRACTIONS):
 
 
 def train_step(run, batch_size, edge_weight, grad_clip):
-    #batch = run.data.sample_batch(batch_size)
-    #t = torch.randint(1, run.T + 1, (batch_size,), device=DEVICE)
     batch = run.data.batch(run.sampler.next(batch_size))
-    n = batch[0].shape[0]  # last batch of epoch may be smaller than batch size
+    n = batch[0].shape[0]  # the last batch of an epoch can be smaller
     t = torch.randint(1, run.T + 1, (n,), device=DEVICE)
-    loss, atom_loss, bond_loss = denoise_loss(run, batch, t, edge_weight)
+    prediction = predict(run, batch, t)
+    loss, atom_loss, bond_loss = compute_loss(*prediction, edge_weight)  # as denoise_loss
     run.opt.zero_grad()
     loss.backward()
     grad_norm = torch.nn.utils.clip_grad_norm_(run.model.parameters(), grad_clip or float("inf"))
     run.opt.step()
-    return torch.tensor([loss.item(), atom_loss.item(), bond_loss.item(), grad_norm.item()])
+    # [loss, atom CE, bond CE, grad norm, per-class CE sums + counts (training.loss.per_class_ce_sums)]
+    head = torch.stack([loss.detach(), atom_loss.detach(), bond_loss.detach(), grad_norm.detach()]).float()
+    return torch.cat([head, per_class_ce_sums(*prediction).float()]).cpu()
 
 
 @contextmanager

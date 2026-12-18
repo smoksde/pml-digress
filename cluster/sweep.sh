@@ -5,7 +5,8 @@
 # Also submits the all-defaults run <model>_<dataset>_default as the reference point (--no-default skips it).
 #
 # usage (from the repo root, on the login node; it calls sbatch, so do not wrap it in sbatch):
-#   bash cluster/sweep.sh --dataset qm9 --account <account> [options] [-- extra train args for EVERY run]
+#   bash cluster/sweep.sh --dataset qm9 [options] [-- extra train args for EVERY run]
+# There is no --account: sbatch takes the account from $SBATCH_ACCOUNT or your default SLURM account.
 # options:
 #   --dataset D       qm9 (default) | qm9h | moses
 #   --model M         digress (default) or another model of the registry
@@ -13,11 +14,12 @@
 #   --only P[,P...]   only these parameters (and no default run unless --default is given)
 #   --default         also submit the default run together with --only
 #   --no-default      do not submit the default run
-#   --account A       passed to sbatch (or set SBATCH_ACCOUNT)
 #   --max-minutes M   wall time per job before it saves last.pt and exits (default 65; the partition allows 2 h)
 #   --dry-run         print the sbatch commands, submit nothing
-# Every run gets one job of --max-minutes; re-running this script resumes the runs from last.pt for another job.
-# Flags after "--" (e.g. -- --extra-features all --molecular-features) are added to every run including the
+#   --list            print the run names of the sweep, one per line (used by cluster/sweep_evaluate.sh), submit nothing
+# Every run gets ONE job of --max-minutes; re-running this script resumes the runs from last.pt for another job.
+# Re-running is safe: a run whose job is still queued or running (same job name in squeue) is skipped, the others resume
+# from last.pt. Flags after "--" (e.g. -- --extra-features all --molecular-features) are added to every run INCLUDING the
 # default one, and are not part of the run name; leave them out to sweep from the pure CLI defaults.
 set -euo pipefail
 
@@ -26,9 +28,9 @@ MODEL=digress
 SWEEPS=""
 ONLY=""
 DEFAULT=auto
-ACCOUNT=""
 MAX_MINUTES=${MAX_MINUTES:-65}
 DRY=0
+LIST=0
 COMMON=()
 
 while [[ $# -gt 0 ]]; do
@@ -39,9 +41,9 @@ while [[ $# -gt 0 ]]; do
         --only) ONLY=$2; shift 2 ;;
         --default) DEFAULT=yes; shift ;;
         --no-default) DEFAULT=no; shift ;;
-        --account) ACCOUNT=$2; shift 2 ;;
         --max-minutes) MAX_MINUTES=$2; shift 2 ;;
         --dry-run) DRY=1; shift ;;
+        --list) LIST=1; shift ;;
         --) shift; COMMON=("$@"); break ;;
         -h|--help) sed -n '2,/^set -/{/^set -/!p}' "$0"; exit 0 ;;
         *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
@@ -93,16 +95,16 @@ done < "$SWEEPS"
 if [[ "$DEFAULT" == auto ]]; then [[ -z "$ONLY" ]] && DEFAULT=yes || DEFAULT=no; fi
 if [[ "$DEFAULT" == yes ]]; then NAMES=("${MODEL}_${DATASET}_default" "${NAMES[@]+"${NAMES[@]}"}"); ARGS=("" "${ARGS[@]+"${ARGS[@]}"}"); fi
 [[ ${#NAMES[@]} -gt 0 ]] || { echo "no runs to submit" >&2; exit 2; }
+if [[ $LIST -eq 1 ]]; then printf '%s\n' "${NAMES[@]}"; exit 0; fi
 
 mkdir -p logs
-ACCT=(); [[ -n "$ACCOUNT" ]] && ACCT=("--account=$ACCOUNT")
-ACTIVE=""; if [[ $DRY -eq 0 ]] && command -v squeue >/dev/null 2>&1; then ACTIVE=$(squeue -u "$USER" -h -o %j || true); fi
+ACTIVE=""; if [[ $DRY -eq 0 ]] && command -v squeue >/dev/null 2>&1; then ACTIVE=$(squeue -u "${USER:-$(id -un)}" -h -o %j || true); fi
 
 echo "$([[ $DRY -eq 1 ]] && echo 'DRY RUN: ')${#NAMES[@]} runs, model $MODEL, dataset $DATASET, one job of $MAX_MINUTES min each"
 for i in "${!NAMES[@]}"; do
     name=${NAMES[$i]}; read -r -a extra <<< "${ARGS[$i]}" || true
     if grep -qxF "$name" <<< "$ACTIVE"; then echo "  $name: already queued or running, skipped"; continue; fi
-    cmd=(sbatch --parsable ${ACCT[@]+"${ACCT[@]}"} --job-name="$name"
+    cmd=(sbatch --parsable --job-name="$name"
          cluster/train.sh "$name" "$MODEL" --dataset "$DATASET" ${extra[@]+"${extra[@]}"}
          --max-minutes "$MAX_MINUTES" ${COMMON[@]+"${COMMON[@]}"})
     if [[ $DRY -eq 1 ]]; then echo "  ${cmd[*]}"

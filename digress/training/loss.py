@@ -23,6 +23,26 @@ def compute_loss(atom_logits, bond_logits, atoms0, bonds0, node_mask, edge_mask,
     bond_loss = _masked_mean(bond_ce.view_as(bonds0), edge_mask)
     return atom_loss + edge_weight * bond_loss, atom_loss, bond_loss
 
+def _class_bce_sums(logits, target, mask):
+    """Per class k: sum over the masked entries of the binary cross-entropy of softmax(logits)[k] against
+    (target == k), as torch.nn.BCELoss(reduction="sum") (log terms clamped at -100).
+    Returns (K,) sums and the number of masked entries"""
+    logp = F.log_softmax(logits.float(), dim=-1)
+    log1mp = torch.log1p(-logp.exp().clamp(max=1.0)).clamp(min=-100)
+    onehot = F.one_hot(target, logits.shape[-1]).float()
+    bce = -(onehot * logp.clamp(min=-100) + (1 - onehot) * log1mp)
+    mask = mask.reshape(-1, 1).float()
+    return (bce.reshape(-1, bce.shape[-1]) * mask).sum(0), mask.sum()
+
+
+@torch.no_grad()
+def per_class_ce_sums(atom_logits, bond_logits, atoms0, bonds0, node_mask, edge_mask):
+    """Running-total ingredients of the reference's per-class training CE: one binary CE per atom type and bond type,
+    averaged over all real atoms / atom pairs of the epoch). Returns [sum per atom type (A), sum per bond type (B),
+    number of atoms, number of atom pairs]"""
+    atom_sums, n_atoms = _class_bce_sums(atom_logits.detach(), atoms0, node_mask.bool())
+    bond_sums, n_edges = _class_bce_sums(bond_logits.detach(), bonds0, edge_mask.bool())
+    return torch.cat([atom_sums, bond_sums, n_atoms.reshape(1), n_edges.reshape(1)])
 
 def prepare_batch(run, batch):
     """(atoms0, mask0, bonds0, y0) of a GraphDataset batch on DEVICE. Models with `pads_to_batch_max` get
