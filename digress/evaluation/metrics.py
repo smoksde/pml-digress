@@ -68,14 +68,8 @@ def stability(atoms, bonds, masks, info):
 
 
 def evaluate(atoms, bonds, masks, train_smiles_flat, info=QM9):
-    """MS1 (strict) metrics and the relaxed ones:
-
-    Strict: validity = RDKit sanitizes the neutral molecule; uniqueness / novelty over valid and(!) connected ones.
-    DiGress author code version: relaxed_validity allows +1 charges on S/N/O and keeps the largest fragment; uniqueness_relaxed /
-    novelty_relaxed computed over those SMILES as in authors' code.
-    """
     n = len(atoms)
-    fails, n_valid, n_connected, good, relaxed = Counter(), 0, 0, [], []
+    fails, n_valid, n_connected, n_valid_connected, relaxed = Counter(), 0, 0, 0, []
     for a, b, m in zip(atoms, bonds, masks):
         mol = build_mol(a, b, m, info)
         connected = len(Chem.GetMolFrags(mol)) == 1
@@ -86,30 +80,25 @@ def evaluate(atoms, bonds, masks, train_smiles_flat, info=QM9):
             fails["valence" if "valence" in str(err).lower() else "other"] += 1
         else:
             n_valid += 1
-            if connected:
-                good.append(flat_smiles(mol))
+            n_valid_connected += connected
         s = relaxed_smiles(a, b, m, info)
         if s is not None:
             relaxed.append(s)
-    unique = set(good)
-    n_novel = sum(s not in train_smiles_flat for s in unique)
-    unique_relaxed = set(relaxed)
-    novel_relaxed = sum(_flat(s) not in train_smiles_flat for s in unique_relaxed)
+    unique = set(relaxed)
+    n_novel = sum(_flat(s) not in train_smiles_flat for s in unique)
     extra = {}
-    if info.explicit_h:  # the reference impl. reports stability only with explicit hydrogens (qm9h)
+    if info.explicit_h:  # the reference reports stability only with explicit hydrogens (qm9h)
         extra["mol_stable"], extra["atm_stable"] = stability(atoms, bonds, masks, info)
     return {
         **extra,
         "n": n,
         "validity": n_valid / n,
         "connected": n_connected / n,
-        "valid_connected": len(good) / n,
-        "uniqueness": len(unique) / len(good) if good else 0.0,
+        "valid_connected": n_valid_connected / n,
+        "relaxed_validity": len(relaxed) / n,
+        "uniqueness": len(unique) / len(relaxed) if relaxed else 0.0,
         "novelty": n_novel / len(unique) if unique else 0.0,
         "vun": n_novel / n,
-        "relaxed_validity": len(relaxed) / n,
-        "uniqueness_relaxed": len(unique_relaxed) / len(relaxed) if relaxed else 0.0,
-        "novelty_relaxed": novel_relaxed / len(unique_relaxed) if unique_relaxed else 0.0,
         "fail_valence": fails["valence"] / n,
         "fail_other": fails["other"] / n,
         "bonds_per_mol": (bonds.triu(1) > 0).sum((1, 2)).float().mean().item(),
