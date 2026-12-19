@@ -210,25 +210,102 @@ def load_baselines(path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-COMPARISON = (("validity", "Valid"), ("novelty", "Novel"), ("vun", "VUN"), ("tv_atom_types", "TV atoms"),
-              ("tv_bond_types", "TV bonds"), ("tv_valence", "TV valence"))
+COMPARISON = (("validity", "Valid"), ("uniqueness", "Unique"), ("atm_stable", "Atom stable"),
+              ("mol_stable", "Mol stable"))
+DISTRIBUTION = (("vun", "VUN"), ("novelty", "Novel"), ("relaxed_validity", "Valid rel."),
+                ("uniqueness_relaxed", "Unique rel."), ("novelty_relaxed", "Novel rel."),
+                ("tv_n_atoms", "TV size"), ("tv_atom_types", "TV atoms"), ("tv_bond_types", "TV bonds"),
+                ("tv_valence", "TV valence"))
+
 
 def _fmt(value, digits=3):
     return "-" if value is None else f"{value:.{digits}f}"
 
 
+def _metrics(source, metrics):
+    return tuple(_fmt(source.get(key)) for key, _ in metrics)
+
+
+def _sample_sizes(tested, baselines):
+    sizes = sorted({run["test"]["samples"]["n"] for run in tested} | ({baselines["n"]} if baselines else set()))
+    return " / ".join(f"{n:,}" for n in sizes)
+
+
 def comparison_table(runs, baselines=None):
     tested = [run for run in runs if run["test"]]
-    rows = [(run["name"], _fmt(run["test"].get("test_loss_ce")), _fmt(run["test"].get("test_nll"), 2),
-             *(f"{run['test']['samples'][k]:.3f}" for k, _ in COMPARISON)) for run in tested]
+    rows = [(run["name"], _fmt(run["test"].get("epoch"), 0), _fmt(run["test"].get("test_loss_ce")),
+             _fmt(run["test"].get("test_nll"), 2), *_metrics(run["test"]["samples"], COMPARISON))
+            for run in tested]
     if baselines and baselines["reference"] == "test":
-        rows += [(b["name"], "-", "-", *(f"{b[k]:.3f}" for k, _ in COMPARISON)) for b in baselines["baselines"].values()]
+        rows += [(b["name"], "-", "-", "-", *_metrics(b, COMPARISON)) for b in baselines["baselines"].values()]
     if not rows:
         return None
-    sizes = sorted({run["test"]["samples"]["n"] for run in tested} | ({baselines["n"]} if baselines else set()))
-    n_text = " / ".join(f"{n:,}" for n in sizes)
-    return Table("test_comparison", f"Sample quality on the test split, {n_text} samples per generator.",
-                 ("Generator", "Test CE", "Test NLL", *(label for _, label in COMPARISON)), rows,
-                 ("Models use their final weights (last.pt), as the reference tests after training. Test CE: training "
-                  "loss; test NLL: variational bound, nats per molecule. VUN: valid, connected, unique and novel; TV: "
-                  "total variation distance to the test molecules (0 = identical).",))
+    return Table("test_comparison",
+                 f"Sample quality on the test split, {_sample_sizes(tested, baselines)} samples per generator.",
+                 ("Generator", "Epochs", "Test CE", "Test NLL", *(label for _, label in COMPARISON)), rows,
+                 ("Models use their final weights (last.pt), as the reference tests after training. Runs stop on a "
+                  "wall-time budget, so the epochs reached differ between configurations and are reported alongside. "
+                  "Test CE: training loss; test NLL: variational bound, nats per molecule, lower is better. Validity, "
+                  "uniqueness and atom / molecule stability follow Table 6 of the reference.",))
+
+
+def distribution_table(runs, baselines=None):
+    tested = [run for run in runs if run["test"]]
+    rows = [(run["name"], *_metrics(run["test"]["samples"], DISTRIBUTION)) for run in tested]
+    if baselines and baselines["reference"] == "test":
+        rows += [(b["name"], *_metrics(b, DISTRIBUTION)) for b in baselines["baselines"].values()]
+    if not rows:
+        return None
+    return Table("test_distribution",
+                 f"Distribution match and relaxed sample quality, {_sample_sizes(tested, baselines)} samples per "
+                 "generator.",
+                 ("Generator", *(label for _, label in DISTRIBUTION)), rows,
+                 ("VUN: valid, connected, unique and novel. The relaxed variants allow a +1 formal charge on N, S and "
+                  "O and keep the largest fragment, as the reference implementation does. TV: total variation distance "
+                  "to the test molecules (0 = identical).",))
+
+
+SWEEP_METRICS = (("test_nll", "Test NLL", "$\\Delta$ NLL", 2), ("validity", "Valid", "$\\Delta$ Valid", 3),
+                 ("atm_stable", "Atom stable", "$\\Delta$ Atom", 3), ("mol_stable", "Mol stable", "$\\Delta$ Mol", 3))
+
+
+def _value(run, key):
+    test = run["test"]
+    return test["samples"].get(key) if key in test["samples"] else test.get(key)
+
+
+def _short_labels(names):
+    prefix = names[0]
+    for name in names[1:]:
+        while not name.startswith(prefix):
+            prefix = prefix[:-1]
+    prefix = prefix[: prefix.rfind("_") + 1]
+    return {name: name[len(prefix):] or name for name in names}
+
+
+def sweep_table(runs, base):
+    tested = [run for run in runs if run["test"]]
+    if base not in tested:
+        return None
+    labels = _short_labels([run["name"] for run in tested])
+
+    def row(run):
+        cells = [labels[run["name"]] + (" (base)" if run is base else ""), _fmt(run["test"].get("epoch"), 0)]
+        for key, _, _, digits in SWEEP_METRICS:
+            value, reference = _value(run, key), _value(base, key)
+            delta = "-" if run is base or value is None or reference is None else f"{value - reference:+.{digits}f}"
+            cells += [_fmt(value, digits), delta]
+        return tuple(cells)
+
+    def effect(run):
+        value, reference = _value(run, "test_nll"), _value(base, "test_nll")
+        return -abs(value - reference) if value is not None and reference is not None else 0.0
+
+    rows = [row(base)] + [row(run) for run in sorted((r for r in tested if r is not base), key=effect)]
+    header = ("Run", "Epochs")
+    for _, value_label, delta_label, _digits in SWEEP_METRICS:
+        header += (value_label, delta_label)
+    return Table("sweep_summary", "One-factor-at-a-time sweep against the reference configuration.", header, rows,
+                 ("Each run changes a single parameter of the base; all others are at their defaults. Rows are "
+                  "ordered by the absolute change in test NLL. Runs stop on a wall-time budget, so the epochs reached "
+                  "differ and are reported alongside.",))
