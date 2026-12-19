@@ -1,0 +1,13 @@
+# qm9 sweep for cluster/sweep.sh (picked automatically with --dataset qm9). Format: see cluster/sweeps.txt.
+# qm9 defaults: batch-size 1024, lr 2e-4, weight-decay 1e-12, n-layers 9, hidden-dim 256, n-heads 8, diffusion-steps 500, transition marginal
+# A value equal to its default would repeat the run digress_qm9_default (submitted automatically), so those are commented out.
+# edge-loss-weight and node-index-features are not swept: every run keeps their defaults (5.0, off).
+
+batch-size          512 2048 #1024
+lr                  1e-4 5e-4 #2e-4
+weight-decay        0 #1e-12
+n-layers            1 2 3 7 #9
+n-heads             2 4 #8
+hidden-dim          64 128 #256       # sets dx and dim_ffX together
+diffusion-steps     100 250 #500
+transition          uniform     # default marginal
