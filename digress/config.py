@@ -110,10 +110,10 @@ EDGE_LOSS_WEIGHT = 5.0  # DiGress paper
 GRAD_CLIP = None # reference not clipping
 
 # Validation schedule, as the reference: it validates every 5 epochs on QM9 (general.check_val_every_n_epochs in
-# general_default.yaml) and every epoch on MOSES, and samples every 4th
-# validation.
+# general_default.yaml) and every epoch on MOSES, for qm9/qm9h sampling every 5
+#
 VAL_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 1}  # epochs between validation passes (val CE, val NLL, top-k ranking)
-SAMPLE_INTERVAL = {"qm9": 20, "qm9h": 20, "moses": 4}  # epochs between sample-quality evaluations
+SAMPLE_INTERVAL = {"qm9": 5, "qm9h": 5, "moses": 4}  # epochs between sample-quality evaluations
 # the val CE at the fixed t of VAL_T_FRACTIONS during training: one extra forward pass over the val split per t.
 # Off by default (the reference has no such pass), the test evaluation also per default does not have it.
 VAL_BY_T = False
