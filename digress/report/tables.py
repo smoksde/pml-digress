@@ -38,9 +38,15 @@ _ESCAPES = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": 
 
 
 def escape(text):
-    parts = re.split(r"\^(\d)", str(text))
-    return "".join(f"\\textsuperscript{{{p}}}" if i % 2 else "".join(_ESCAPES.get(c, c) for c in p)
-                   for i, p in enumerate(parts))
+    out = []
+    for chunk in re.split(r"(\$[^$]*\$)", str(text)):  # math stays verbatim
+        if len(chunk) > 1 and chunk.startswith("$") and chunk.endswith("$"):
+            out.append(chunk)
+            continue
+        parts = re.split(r"\^(\d)", chunk)  # "a0^3": odd entries become superscripts
+        out.append("".join(f"\\textsuperscript{{{p}}}" if i % 2 else "".join(_ESCAPES.get(c, c) for c in p)
+                           for i, p in enumerate(parts)))
+    return "".join(out)
 
 
 def table_to_latex(t, prefix="qm9-"):
