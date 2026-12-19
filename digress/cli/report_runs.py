@@ -6,7 +6,7 @@ from digress.report.tables import format_table, write_tables
 from digress.config import BASELINES_DIR
 from digress.evaluation.denoising import denoising_table
 from digress.report.runs import (FIGURES, comparison_table, distribution_table, failure_examples, failure_table,
-                                 load_baselines, load_run)
+                                 load_baselines, load_run, quality_examples, similarity_table)
 
 
 def main():
@@ -28,9 +28,11 @@ def main():
     baselines = load_baselines(args.baselines)
     out = Path(args.out)
     save_figures(FIGURES, runs, out)
-    tables = [comparison_table(runs, baselines), distribution_table(runs, baselines), failure_table(runs)]
+    tables = [comparison_table(runs, baselines), distribution_table(runs, baselines), similarity_table(runs),
+              failure_table(runs)]
     for run in runs:
         failure_examples(run, out / "figures" / f"failures_{run['dir'].name}.pdf")
+        quality_examples(run, out / "figures")
         if run["test"] and "denoising" in run["test"]:
             table = denoising_table(run["test"]["denoising"], run["info"].bond_labels)
             table.name, table.caption = f"denoising_{run['dir'].name}", f"{table.caption[:-1]}: {run['name']}."
