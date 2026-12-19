@@ -5,9 +5,13 @@ from pathlib import Path
 
 import torch
 from matplotlib.lines import Line2D
+from rdkit import Chem
+from rdkit.Chem import rdFingerprintGenerator
 
+from digress.data.dataset import get_dataset, subsample
 from digress.data.info import get_info
-from digress.evaluation.metrics import failure_breakdown
+from digress.evaluation.metrics import failure_breakdown, relaxed_smiles
+from digress.evaluation.similarity import FP_BITS, FP_RADIUS, THRESHOLDS, nearest_similarity, similarity_summary
 from digress.report.logger import renamed_old_columns
 from digress.report.molecules import show
 from digress.report.style import CLASS_COLORS, FULL_WIDTH, HALF_WIDTH, INK_2, MUTED, SERIES, figure
@@ -203,6 +207,92 @@ def failure_examples(run, outfile, k=16):
     if idx:
         show(samples["atoms"][idx], samples["adj"][idx], samples["mask"][idx], outfile=outfile, info=run["info"])
     return bool(idx)
+
+
+REFERENCE_EXAMPLES = 5000
+_REFERENCE_FPS = {}
+
+
+def _morgan(mols):
+    generator = rdFingerprintGenerator.GetMorganGenerator(radius=FP_RADIUS, fpSize=FP_BITS)
+    return [generator.GetFingerprint(mol) for mol in mols]
+
+
+def reference_fingerprints(run, reference_size=REFERENCE_EXAMPLES):
+    config = run["config"]
+    key = (config.get("dataset", "qm9"), config.get("subset_size"), config.get("aromatic", False), reference_size)
+    if key not in _REFERENCE_FPS:
+        data = get_dataset(*key[:3])
+        idx = subsample(data.test_idx, reference_size).tolist()
+        mols = (Chem.MolFromSmiles(data.smiles[i]) for i in idx if data.smiles[i])
+        _REFERENCE_FPS[key] = _morgan([mol for mol in mols if mol is not None])
+    return _REFERENCE_FPS[key]
+
+
+def generated_smiles(run):
+    path = run["dir"] / "test_samples.smi"
+    if path.exists():
+        return [line.split("\t")[0].strip() or None for line in path.read_text().splitlines()]
+    samples = _test_samples(run)
+    if samples is None:
+        return None
+    return [relaxed_smiles(a, b, m, run["info"])
+            for a, b, m in zip(samples["atoms"], samples["adj"], samples["mask"])]
+
+
+def nearest_reference_similarity(run, reference_fps=None):
+    smiles = generated_smiles(run)
+    if smiles is None:
+        return None, None
+    keep = [(i, mol) for i, mol in ((i, Chem.MolFromSmiles(s)) for i, s in enumerate(smiles) if s) if mol is not None]
+    if not keep:
+        return None, None
+    sims = nearest_similarity(_morgan([mol for _, mol in keep]),
+                              reference_fps if reference_fps is not None else reference_fingerprints(run))
+    return [i for i, _ in keep], sims
+
+
+def similarity_table(runs, reference_fps=None):
+    rows = []
+    for run in runs:
+        _, sims = nearest_reference_similarity(run, reference_fps)
+        if sims is None:
+            continue
+        summary = similarity_summary(sims)
+        rows.append((run["name"], str(len(sims)), _fmt(summary["median"]), _fmt(summary["q90"]),
+                     *(f"{100 * summary[t][1]:.1f}" for t in THRESHOLDS)))
+    if not rows:
+        return None
+    return Table("similarity", "Tanimoto similarity of each generated molecule to its nearest test molecule.",
+                 ("Run", "Molecules", "Median", "q90", *(f"$\\geq$ {t}" for t in THRESHOLDS)), rows,
+                 (f"Morgan fingerprints, radius {FP_RADIUS}, {FP_BITS} bits, against up to {REFERENCE_EXAMPLES} test "
+                  "molecules. Only molecules with a SMILES are counted. The last column is the share of exact "
+                  "fingerprint matches and therefore an indicator of memorisation, not of quality.",))
+
+
+def quality_examples(run, out_dir, k=8, reference_fps=None):
+    samples = _test_samples(run)
+    if samples is None:
+        return []
+    valid, sims = nearest_reference_similarity(run, reference_fps)
+    groups = {}
+    if valid:
+        order = sorted(range(len(valid)), key=lambda j: -sims[j].item())
+        middle = (len(order) - k) // 2
+        groups["best"] = [(valid[j], sims[j].item()) for j in order[:k]]
+        groups["median"] = [(valid[j], sims[j].item()) for j in order[middle:middle + k]]
+    invalid = [i for i, ok in enumerate(run["breakdown"]["valid"]) if not ok][:k]
+    if invalid:
+        groups["worst"] = [(i, None) for i in invalid]
+    written = []
+    for group, picked in groups.items():
+        idx = [i for i, _ in picked]
+        legends = ["invalid" if s is None else f"{s:.2f}" for _, s in picked]
+        outfile = Path(out_dir) / f"{group}_{run['dir'].name}.pdf"
+        show(samples["atoms"][idx], samples["adj"][idx], samples["mask"][idx], outfile=outfile,
+             ncols=min(k, 8), legends=legends, info=run["info"])
+        written.append(outfile)
+    return written
 
 
 def load_baselines(path):
