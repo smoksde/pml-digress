@@ -4,8 +4,12 @@ answer whether the sweep says the same thing on both datasets, and what the samp
 
 import math
 
+from matplotlib.lines import Line2D
+
 from digress.report.runs import metric
-from digress.report.style import CLASS_COLORS, FULL_WIDTH, INK_2, MUTED, RUN_COLORS, SERIES, figure
+from digress.report.tables import Table
+from digress.report.style import (CLASS_COLORS, FULL_WIDTH, HALF_WIDTH, INK_2, MUTED, RUN_COLORS,
+                                  SERIES, figure)
 
 CONTRIBUTION_COLORS = CLASS_COLORS
 
@@ -202,4 +206,160 @@ def denoising_across_datasets(datasets):
     handles, labels = axes[0].get_legend_handles_labels()
     fig.tight_layout()
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=min(len(handles), 4))
+    return fig
+
+
+def _budget(run):
+    rows = [row for row in run["metrics"] if "elapsed_min" in row]
+    if not rows:
+        return None
+    epochs = rows[-1].get("epoch")
+    if not epochs:
+        return None
+    return epochs, rows[-1]["elapsed_min"] / epochs, rows[-1]["elapsed_min"], run["config"].get("max_minutes")
+
+
+def epochs_vs_cost(datasets, shortfall=0.9):
+    """Why the runs cannot be compared epoch by epoch. Every run was given the same wall-clock budget, so the
+    epochs it reached are that budget divided by what an epoch costs. The left panel is exact by construction --
+    the cost of an epoch is the elapsed time divided by the epochs, so a point can only leave its budget curve by
+    not spending the budget. The right panel is the quantity that is actually free: the share of the budget each
+    run used.
+    """
+    points = [(label, run, _budget(run)) for label, runs, _ in datasets for run in runs]
+    points = [(label, run, b) for label, run, b in points if b]
+    if not points:
+        return None
+    fig, ax = figure(HALF_WIDTH * 1.9, 3.0)
+    costs = [b[1] for _, _, b in points]
+    reached = [b[0] for _, _, b in points]
+    span = (min(costs) * 0.7, max(costs) * 1.4)
+    for budget in sorted({b[3] for _, _, b in points if b[3]}):
+        ax.plot(span, [budget / x for x in span], color=MUTED, lw=0.8, ls="--", zorder=1)
+        anchor = max(b[1] for _, _, b in points if b[3] == budget)  # next to the runs it belongs to
+        ax.annotate(f"{budget:.0f} min", (anchor, budget / anchor), textcoords="offset points",
+                    xytext=(7, 3), fontsize=5.5, color=INK_2)
+    seen = {}
+    for label, run, (epochs, cost, elapsed, budget) in points:
+        color = seen.setdefault(label, RUN_COLORS[len(seen)])
+        short = budget and elapsed < shortfall * budget
+        ax.plot(cost, epochs, ls="none", marker="o", ms=5, zorder=3,
+                color="none" if short else color, mec=color, mew=1.2)
+        if short:
+            name = run["name"].removeprefix(f"digress_{label}_")
+            ax.annotate(f"{name}\n{elapsed:.0f} of {budget:.0f} min", (cost, epochs),
+                        textcoords="offset points", xytext=(0, -9), ha="center", va="top",
+                        fontsize=5.5, color=color)
+    ax.set(xscale="log", yscale="log", xlim=span, ylim=(min(reached) * 0.45, max(reached) * 1.8),
+           xlabel="minutes per epoch", ylabel="epochs reached")
+    ax.grid(True, which="both")
+    handles = [Line2D([], [], ls="none", marker="o", ms=5, color=color, label=display_label(label))
+               for label, color in seen.items()]
+    handles.append(Line2D([], [], ls="none", marker="o", ms=5, color="none", mec=INK_2, mew=1.2,
+                          label="budget not spent"))
+    ax.legend(handles=handles, fontsize=6, loc="lower left")
+
+    fig.tight_layout()
+    return fig
+
+
+BUDGET_COLUMNS = ("Dataset", "Variant", "Epochs", "min/\nepoch", "Minutes\nrun", "Budget\n(min)", "Share\nused")
+
+
+def budget_table(datasets):
+    """The numbers behind the budget figure, ordered as the figure reads: cheapest epoch first."""
+    rows = []
+    for label, runs, _ in datasets:
+        measured = [(run, _budget(run)) for run in runs]
+        for run, values in sorted((m for m in measured if m[1]), key=lambda m: m[1][1]):
+            epochs, cost, elapsed, budget = values
+            variant = run["name"].removeprefix(f"digress_{label}_").replace("_", " ")
+            rows.append((display_label(label), variant, f"{epochs:.0f}", f"{cost:.3f}", f"{elapsed:.1f}",
+                         "-" if not budget else f"{budget:.0f}",
+                         "-" if not budget else f"{100 * elapsed / budget:.0f}%"))
+    if not rows:
+        return None
+    return Table(
+        "budget",
+        "Wall-clock budget, epochs reached and the cost of an epoch for every run.",
+        BUDGET_COLUMNS,
+        rows,
+        (
+            "Minutes run is the wall-clock time reported at the last epoch and the cost of an epoch is that time "
+            "divided by the epochs, so the two are not independent measurements. Every run was stopped by its time "
+            "budget rather than by an epoch count, which is why the epochs differ between configurations.",
+        ),
+        align="ll" + "r" * (len(BUDGET_COLUMNS) - 2),
+    )
+
+
+def _distinct_curve(run, points=36, start=100):
+    """Uniqueness over the sample size, from the molecules the run already wrote out. Hydrogens are kept while
+    canonicalising: for a dataset with explicit hydrogens, merging them would fuse graphs the evaluation counts
+    apart."""
+    from rdkit import Chem, RDLogger
+
+    from digress.report.runs import generated_smiles
+
+    RDLogger.DisableLog("rdApp.*")
+    keep = Chem.SmilesParserParams()
+    keep.removeHs = False
+    canonical = []
+    for entry in generated_smiles(run) or []:
+        mol = Chem.MolFromSmiles(entry, keep) if entry else None
+        if mol is not None and len(Chem.GetMolFrags(mol)) == 1:
+            canonical.append(Chem.MolToSmiles(mol))
+    if len(canonical) < start:
+        return None
+    sizes = sorted({int(round(start * (len(canonical) / start) ** (i / (points - 1)))) for i in range(points)})
+    return sizes, [len(set(canonical[:k])) / k for k in sizes]
+
+
+def _perfect_sampler(support, sizes):
+    """Uniqueness of a sampler that reproduces a training set of `support` molecules exactly: drawing k of them
+    independently, the expected number of distinct ones is support * (1 - exp(-k / support))."""
+    return [support * (1.0 - math.exp(-k / support)) / k for k in sizes]
+
+
+def uniqueness_vs_samples(datasets, evaluated=2500):
+    """Uniqueness is largely a statement about the sample size. Below a thousand molecules every model scores one,
+    and the decline above it is what drawing repeatedly from a finite set does on its own, which the dashed
+    reference curves show.
+    """
+    entries = [(label, base) for label, _, base in datasets if base["test"]]
+    if not entries:
+        return None
+    fig, ax = figure(HALF_WIDTH * 1.9, 3.0)
+    drawn, references = False, {}
+    for (label, base), color in zip(entries, RUN_COLORS):
+        curve = _distinct_curve(base)
+        if curve is None:
+            continue
+        sizes, shares = curve
+        drawn = True
+        support = base["config"].get("train_molecules")
+        if support and support not in references:  # datasets of equal size share one reference curve
+            references[support] = True
+            reference = _perfect_sampler(support, sizes)
+            ax.plot(sizes, reference, color=INK_2, lw=0.8, ls="--", zorder=2)
+            ax.annotate(f"{support:,} training molecules", (sizes[-1], reference[-1]),
+                        textcoords="offset points", xytext=(-3, -6), ha="right", va="top",
+                        fontsize=5.5, color=INK_2)
+        ax.plot(sizes, shares, color=color, lw=1.4, zorder=3, label=display_label(label))
+        reported, count = metric(base, "uniqueness"), metric(base, "n")
+        if reported is not None and count:
+            ax.plot(count, reported, ls="none", marker="o", ms=5, mfc="none", mec=color, mew=1.2, zorder=4)
+    if not drawn:
+        return None
+    ax.axvline(evaluated, color=INK_2, lw=0.8, ls=":", zorder=1)
+    ax.annotate(f"sweep evaluated at {evaluated:,}", (evaluated, 0.0), xycoords=("data", "axes fraction"),
+                textcoords="offset points", xytext=(4, 6), fontsize=5.5, color=INK_2)
+    ax.set(xscale="log", xlabel="molecules sampled", ylabel="uniqueness")
+    ax.grid(True, which="both")
+    handles, _ = ax.get_legend_handles_labels()
+    handles += [Line2D([], [], color=INK_2, lw=0.8, ls="--", label="perfect sampler of the training set"),
+                Line2D([], [], ls="none", marker="o", ms=5, mfc="none", mec=INK_2, mew=1.2,
+                       label="value reported by the evaluation")]
+    ax.legend(handles=handles, fontsize=6, loc="lower left")
+    fig.tight_layout()
     return fig

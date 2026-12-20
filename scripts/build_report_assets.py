@@ -73,7 +73,7 @@ def main():
 
     print("== compare")
     if len(defaults) > 1:
-        run_cli("report_compare", *paths, "--out", args.out / "compare")
+        run_cli("report_compare", *paths, "--evaluation", EVALUATION, "--out", args.out / "compare")
     else:
         print("  needs more than one dataset, left out")
 
