@@ -1,11 +1,3 @@
-"""
-New file: moses.py for MOSES dataset
-
-lioke in DiGress authors' code, using test_scaffolds as the validation set.
-(train ~1.58M, test&test_scaffolds ~176k molecules, test.csv is actually val split, test_scaffolds is test !)
-
-
-"""
 import csv
 import urllib.request
 from pathlib import Path
@@ -17,7 +9,6 @@ MOSES_FILES = {"train": "train.csv", "val": "test.csv", "test": "test_scaffolds.
 
 
 def ensure_moses_files(directory=MOSES_DIR):
-    """Returns `directory` once it holds all MOSES csv files downloading only the missing ones."""
     directory = Path(directory)
     missing = [name for name in MOSES_FILES.values() if not (directory / name).is_file()]
     if not missing:

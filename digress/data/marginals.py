@@ -1,7 +1,3 @@
-"""
-smaller chganges, incorporating the new subsample() fcuntion
-"""
-
 import torch
 
 from digress.config import MARGINAL_SAMPLE_SIZE

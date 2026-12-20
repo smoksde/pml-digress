@@ -1,9 +1,3 @@
-"""
-Static description of a molecular dataset: elements, bond classes and padding size.
-
-Stuff that was const. for whole module for only-QM9 setting (atom list, valences, max atoms, ..) 
-now here, can rest of code can now works with other datasets by passing `DatasetInfo`
-"""
 from dataclasses import dataclass, replace
 
 from rdkit import Chem
@@ -31,7 +25,6 @@ class DatasetInfo:
 
     @property
     def explicit_h(self):
-        """Explicit hydrogens: hydrogens are graph nodes (atom type "H") instead of being implicit"""
         return "H" in self.atom_list
 
     @property
@@ -44,12 +37,10 @@ class DatasetInfo:
 
     @property
     def bond_types(self):
-        """RDKit bond type of edge class k + 1 (class 0 = no bond)."""
         return _KEKULE_BONDS + ((Chem.BondType.AROMATIC,) if self.aromatic else ())
 
     @property
     def bond_orders(self):
-        """Bond order of each edge class, including class 0 (no bond)."""
         return _KEKULE_ORDERS + ((1.5,) if self.aromatic else ())
 
     @property
@@ -101,7 +92,6 @@ DATASETS = {"qm9": QM9, "qm9h": QM9H, "moses": MOSES}
 
 
 def resolve_aromatic(name, aromatic=None):
-    """aromatic as given, or dataset default if None (qm9 / qm9h: kekulized (no aromatic bond), moses: aromatic as in reference impl)."""
     if name not in DATASETS:
         raise ValueError(f"unknown dataset {name!r}; choose from {sorted(DATASETS)}")
     return DATASETS[name].aromatic if aromatic is None else bool(aromatic)

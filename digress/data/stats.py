@@ -14,7 +14,7 @@ REASON_LABELS = {
     "charged": "non-zero formal charge",
     "conversion_failed": "graph conversion fails",
 }
-FUNNEL_STEPS = (  # the filter's checks in the order dataset.molecule_to_record applies them
+FUNNEL_STEPS = (
     ("all QM9 molecules", None),
     ("parsed by RDKit", "unparsable"),
     ("at most 9 atoms", "too_many_atoms"),
@@ -25,8 +25,8 @@ FUNNEL_STEPS = (  # the filter's checks in the order dataset.molecule_to_record 
 UNITS = {"mu": "D", "alpha": "a0^3", "homo": "eV", "lumo": "eV", "gap": "eV", "r2": "a0^2", "zpve": "eV",
          "u0": "eV", "u": "eV", "h": "eV", "g": "eV", "cv": "cal/(mol K)"}
 PRETTY_UNITS = {**UNITS, "alpha": "a₀³", "r2": "a₀²"}
-FIGURE_TARGETS = ("mu", "alpha", "homo", "lumo", "gap", "r2", "zpve", "u0", "cv")  # u, h, g look like u0
-ROBUST_Z = 5.0  # outlier if |x - median| / (1.4826 * MAD) exceeds this
+FIGURE_TARGETS = ("mu", "alpha", "homo", "lumo", "gap", "r2", "zpve", "u0", "cv")
+ROBUST_Z = 5.0
 
 
 def usable_values(scan, column):

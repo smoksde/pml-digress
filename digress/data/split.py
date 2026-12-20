@@ -72,15 +72,6 @@ def _flat_split(data, idx):
 
 def check_split(scan, subset_size=None):
     data = get_dataset("qm9", subset_size)
-    #train = [
-    #    flat_smiles(Chem.MolFromSmiles(data.smiles[i])) for i in data.train_idx.tolist()
-    #]
-    #val = [
-    #    flat_smiles(Chem.MolFromSmiles(data.smiles[i])) for i in data.val_idx.tolist()
-    #]
-    #test = [
-    #    flat_smiles(Chem.MolFromSmiles(data.smiles[i])) for i in data.test_idx.tolist()
-    #]
     train, val, test = (_flat_split(data, idx) for idx in (data.train_idx, data.val_idx, data.test_idx))
     gen = rdFingerprintGenerator.GetMorganGenerator(radius=FP_RADIUS, fpSize=FP_BITS)
     train_fps = [gen.GetFingerprint(Chem.MolFromSmiles(s)) for s in train]
