@@ -53,10 +53,13 @@ def baselines_for(run):
 
 
 def load_run(path, label=None, evaluation=None):
-    """`evaluation` names a subfolder of the run holding its own test_results.json and samples, as written by a
-    second evaluation pass with a different sample count; the run folder itself is used when it is absent."""
+    """`evaluation` names subfolders of the run that hold their own test_results.json and samples, as written by a
+    further evaluation pass with a different sample count. The first one that exists wins, so a list ordered from
+    the largest sample count down lets every run contribute its best evaluation; the run folder itself is the
+    fallback. A single name may be given as a string."""
     path = Path(path)
-    eval_dir = path / evaluation if evaluation and (path / evaluation).is_dir() else path
+    names = [evaluation] if isinstance(evaluation, str) else list(evaluation or ())
+    eval_dir = next((path / name for name in names if (path / name).is_dir()), path)
 
     def rows(name):
         if not (path / name).exists():
@@ -612,6 +615,38 @@ def distribution_table(runs, baselines=None):
             "VUN: valid, connected, unique and novel. The relaxed variants allow a +1 formal charge on N, S and "
             "O and keep the largest fragment, as the reference implementation does. TV: total variation distance "
             "to the test molecules (0 = identical).",
+        ),
+    )
+
+
+BENCHMARK_METRICS = (
+    ("snn", "SNN", 3),
+    ("frag", "Frag", 3),
+    ("scaf", "Scaf", 3),
+    ("fcd", "FCD", 2),
+    ("filters", "Filters", 3),
+)
+
+
+def benchmark_table(runs):
+    """The MOSES distribution metrics, computed only where the dataset has them."""
+    tested = [run for run in runs if run["test"] and run["test"].get("distribution")]
+    if not tested:
+        return None
+    rows = [(run["name"], *(_fmt(run["test"]["distribution"].get(key), digits)
+                            for key, _, digits in BENCHMARK_METRICS))
+            for run in tested]
+    return Table(
+        "moses_metrics",
+        f"Distribution metrics of the MOSES benchmark, {_sample_sizes(tested, None)} samples per generator.",
+        ("Generator", *(label for _, label, _ in BENCHMARK_METRICS)),
+        rows,
+        (
+            "SNN: mean Tanimoto similarity of a generated molecule to its nearest test molecule; Frag and Scaf: "
+            "cosine similarity of the BRICS fragment and the Murcko scaffold frequencies against the test set; "
+            "FCD: Frechet ChemNet distance, lower is better; Filters: share of molecules passing the MOSES "
+            "filters. All but FCD are higher is better. FCD and Filters need fcd_torch and molsets and are "
+            "left empty where those are missing.",
         ),
     )
 

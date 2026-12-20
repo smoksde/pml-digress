@@ -6,7 +6,7 @@ from pathlib import Path
 
 from digress.report.runs import group_of, load_run
 
-EVALUATION = "n10000"
+EVALUATION = "n25000,n10000"  # each run takes the largest of these it has
 
 
 def run_cli(module, *args):
