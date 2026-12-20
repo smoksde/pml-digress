@@ -1,7 +1,3 @@
-"""
-changes: use load_run() and info
-"""
-
 import torch
 
 from digress.config import DEVICE

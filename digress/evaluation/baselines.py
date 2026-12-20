@@ -1,7 +1,3 @@
-"""
-changes: use load_run() and info
-"""
-
 import random
 
 import torch

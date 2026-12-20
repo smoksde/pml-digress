@@ -1,7 +1,3 @@
-"""
-changes: kept Milestone 1 strict metrics, added 'relaxed' validity, also uniqueness/novelty over the relaxed molecules (as in authors' code).
-valence histograms counting in .5 units, for aromatic bonds (to keep them stay integers)
-"""
 from collections import Counter
 
 import torch
@@ -31,9 +27,6 @@ def _flat(smiles):
 
 
 def relaxed_smiles(atoms, adj, mask, info=QM9):
-    """DiGress author code: evaluation SMILES with relaxed construction (S+/N+/O+ allowed), 
-    largest fragment only for disconnected molecules/ graphs; None if invalid
-    """
     mol = _sanitized(build_mol_with_partial_charges(atoms, adj, mask, info))
     if mol is None:
         return None
@@ -42,16 +35,12 @@ def relaxed_smiles(atoms, adj, mask, info=QM9):
     except Exception:
         return None
 
-# allowed number of bonds per element, from analysis/ in reference impl. ("allowed_bonds")
+# allowed number of bonds per element
 ALLOWED_BONDS = {"H": 1, "C": 4, "N": 3, "O": 2, "F": 1, "B": 3, "Al": 3, "Si": 4, "P": [3, 5], "S": 4, "Cl": 1,
                  "As": 3, "Br": 1, "I": 1, "Hg": [1, 2], "Bi": [3, 5], "Se": [2, 4, 6]}
 
 
 def stability(atoms, bonds, masks, info):
-    """Molecule and atom stability, as check_stability / compute_molecular_metrics in the reference, only for qm9h there:
-    an atom is stable if the sum of its bond classes (1 single, 2 double, 3 triple)
-    is one of the element's allowed bond counts --> a molecule is stable if !all! its atoms are stable.
-    Returns (fraction of stable molecules, fraction of stable atoms over all atoms)"""
     n_mol_stable = n_atom_stable = n_atoms = 0
     for a, b, m in zip(atoms, bonds, masks):
         m = m.bool()
@@ -87,7 +76,7 @@ def evaluate(atoms, bonds, masks, train_smiles_flat, info=QM9):
     unique = set(relaxed)
     n_novel = sum(_flat(s) not in train_smiles_flat for s in unique)
     extra = {}
-    if info.explicit_h:  # the reference reports stability only with explicit hydrogens (qm9h)
+    if info.explicit_h:  # reports stability only with explicit hydrogens (qm9h) (same as ref.)
         extra["mol_stable"], extra["atm_stable"] = stability(atoms, bonds, masks, info)
     return {
         **extra,
@@ -112,7 +101,6 @@ def _tv(p, q):
 
 
 def _valences(adj, mask, info):
-    """The per-atom sum of bond orders in half units when aromatic bonds (order 1.5) exist so they stay integers"""
     scale = 2 if info.aromatic else 1
     orders = torch.tensor([round(scale * o) for o in info.bond_orders])
     pairs = mask[:, :, None] & mask[:, None, :]

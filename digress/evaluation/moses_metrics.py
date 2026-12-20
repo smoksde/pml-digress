@@ -1,12 +1,3 @@
-"""
-new file: moses_metrics.py for MOSES dataset; dist. metrics
-SNN, Frag and Scaf as in the MOSES paper/ the authors' reference code
-
-Morgan fingerprints with 1024 bits, BRICS fragments and scaffolds with >= 2 rings
-FCD and Filters only computed if fcd_torch / molsets packages are available 
-(local, but not yet on cluster .sif file)
-"""
-
 import warnings
 from collections import Counter
 
@@ -16,21 +7,14 @@ from rdkit.Chem import BRICS, rdFingerprintGenerator
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
 SNN_RADIUS, SNN_BITS = 2, 1024
-SNN_CHUNK = 256  # generated molecules per SNN block; max. extra mem. ~2 * SNN_CHUNK * len(ref) float32
+SNN_CHUNK = 256
 
 
 def _mols(smiles):
     mols = [Chem.MolFromSmiles(s) for s in smiles if s]
     return [m for m in mols if m is not None]
 
-
-#def snn(gen_mols, ref_mols):
-#    gen = rdFingerprintGenerator.GetMorganGenerator(radius=SNN_RADIUS, fpSize=SNN_BITS)
-#    ref_fps = [gen.GetFingerprint(m) for m in ref_mols]
-#    return float(np.mean([max(DataStructs.BulkTanimotoSimilarity(gen.GetFingerprint(m), ref_fps))
-#                          for m in gen_mols]))
 def _fingerprint_matrix(mols, generator) -> np.ndarray:
-    """(len(mols), SNN_BITS) float32 matrix, one row per molecule"""
     bits = np.zeros((len(mols), SNN_BITS), dtype=np.float32)
     for i, mol in enumerate(mols):
         chars = np.frombuffer(generator.GetFingerprint(mol).ToBitString().encode("ascii"), dtype=np.uint8)
@@ -47,14 +31,13 @@ def snn(gen_mols, ref_mols, chunk=SNN_CHUNK):
         stop = start + chunk
         shared = gen_bits[start:stop] @ ref_bits.T  # exact intersections
         union = (gen_counts[start:stop, None] + ref_counts) - shared
-        # zero union -> both fingerprints are empty and then the intersection is zero as well
+        #zero union -> empty
         np.divide(shared, np.maximum(union, 1.0), out=shared)
         best[start:stop] = shared.max(1)
     return float(best.mean())
 
 
 def _fragments(mol):
-    # as in moses authors' code fragmenter: break BRICS bonds
     return Chem.MolToSmiles(BRICS.BreakBRICSBonds(mol)).split(".")
 
 
@@ -109,7 +92,6 @@ def _filters(gen_mols):
 
 
 def moses_metrics(gen_smiles, ref_smiles):
-    """gen_smiles: valid generated SMILES (e.g. evaluation.metrics.relaxed_smiles); ref_smiles: test molecules."""
     gen_mols, ref_mols = _mols(gen_smiles), _mols(ref_smiles)
     if not gen_mols:
         return {"snn": None, "frag": None, "scaf": None, "fcd": None, "filters": None}

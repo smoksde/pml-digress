@@ -1,6 +1,3 @@
-"""
-changes: t_edges(T) replaces the const. , confusion matrices sizing updated to use info and bond labels include aromatic if used (mainly for MOSES).
-"""
 import torch
 
 from digress.config import DEVICE
@@ -67,10 +64,6 @@ def _per_entry_ce(marginal, alpha_bar):
 
 
 def per_entry_reference(run, edge_weight, ts):
-    """
-    Loss of the best predictor that only sees each entry's own noisy class. Assumes the data marginals as both
-    class prior and noise limit, i.e. exact for the marginal transition
-    """
     atom_m, bond_m = run.marginals["atom_marginal"], run.marginals["bond_marginal"]
 
     def loss(a):
