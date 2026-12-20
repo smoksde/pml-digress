@@ -1,8 +1,7 @@
 import argparse
 from pathlib import Path
 
-from digress.config import BASELINES_DIR
-from digress.report.runs import (denoising_floor, effect_sizes, learning_curves, load_baselines, load_run,
+from digress.report.runs import (baselines_for, denoising_floor, effect_sizes, learning_curves, load_baselines, load_run,
                                  noise_floor, quality_vs_cost, sweep_table, validity_vs_stability)
 from digress.report.style import save
 from digress.report.tables import format_table, write_tables
@@ -36,11 +35,7 @@ def main():
     if pair:
         print(f"noise floor from the identically configured runs {pair[0]} and {pair[1]}: "
               + "  ".join(f"{k} {v:.4f}" for k, v in floor.items()))
-    if args.baselines is None:
-        config = runs[0]["config"]
-        sub = config.get("subset_size", 50000 if "dataset" not in config else None)
-        args.baselines = BASELINES_DIR / (runs[0]["info"].key + (f"_sub{sub}" if sub else "")) / "baseline_results.json"
-    baselines = load_baselines(args.baselines)
+    baselines = load_baselines(args.baselines) if args.baselines else baselines_for(runs[0])
     for name, figure in (("effect_sizes", effect_sizes(runs, base, floor)),
                          ("learning_curves", learning_curves(runs, base)),
                          ("quality_vs_cost", quality_vs_cost(runs, base)),

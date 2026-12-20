@@ -6,7 +6,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
-SERIES = (BLUE, ORANGE, AQUA)   # runs/ curves of one fig. (at most 3 runs per report)
+SERIES = (BLUE, ORANGE, AQUA)   # two or three series of one figure
+RUN_COLORS = SERIES + ("#8a5cd0", "#c99a1c", "#d4417a")   # one curve per run; beyond six they stop being telling
 # one color per class (atom or bond type), enough for the largest atom list (MOSES: 7 types, may need to extend for
 # GuacaMol etc.)
 CLASS_COLORS = SERIES + ("#8a5cd0", "#c99a1c", "#d4417a", "#6e6258")

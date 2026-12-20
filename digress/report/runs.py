@@ -12,6 +12,7 @@ from matplotlib.lines import Line2D
 from rdkit import Chem
 from rdkit.Chem import rdFingerprintGenerator
 
+from digress.config import BASELINES_DIR
 from digress.data.dataset import get_dataset, subsample
 from digress.data.info import get_info
 from digress.evaluation.metrics import failure_breakdown, relaxed_smiles
@@ -26,6 +27,7 @@ from digress.report.logger import renamed_old_columns
 from digress.report.molecules import show
 from digress.report.style import (
     CLASS_COLORS,
+    RUN_COLORS,
     FULL_WIDTH,
     HALF_WIDTH,
     INK_2,
@@ -36,8 +38,25 @@ from digress.report.style import (
 from digress.report.tables import Table
 
 
-def load_run(path, label=None):
+def baselines_for(run):
+    """The prior and heuristic measured on the same data as the run: a subset run keeps its own file (and the flat
+    layout of Milestone 1), a run on the full dataset takes the directory of its dataset."""
+    config = run["config"]
+    subset = config.get("subset_size", 50000 if "dataset" not in config else None)
+    key = run["info"].key
+    if subset:
+        candidates = (BASELINES_DIR / f"{key}_sub{subset}" / "baseline_results.json",
+                      BASELINES_DIR / "baseline_results.json")
+    else:
+        candidates = (BASELINES_DIR / key / "baseline_results.json",)
+    return next((load_baselines(path) for path in candidates if path.exists()), None)
+
+
+def load_run(path, label=None, evaluation=None):
+    """`evaluation` names a subfolder of the run holding its own test_results.json and samples, as written by a
+    second evaluation pass with a different sample count; the run folder itself is used when it is absent."""
     path = Path(path)
+    eval_dir = path / evaluation if evaluation and (path / evaluation).is_dir() else path
 
     def rows(name):
         if not (path / name).exists():
@@ -49,13 +68,14 @@ def load_run(path, label=None):
             ]
 
     # loss names of older versions (val_loss, val_t*, test_loss, ...) are read as their _ce names
-    test = path / "test_results.json"
+    test = eval_dir / "test_results.json"
     config = json.loads((path / "config.json").read_text())
     info = get_info(
         config.get("dataset", "qm9"), config.get("aromatic", False)
     )  # M1 configs: QM9
     return {
         "dir": path,
+        "eval_dir": eval_dir,
         "name": label or path.name,
         "config": config,
         "info": info,
@@ -82,11 +102,11 @@ def _col(rows, key):
 
 
 def _colors(runs):
-    if len(runs) > len(SERIES):
+    if len(runs) > len(RUN_COLORS):
         raise ValueError(
-            f"compare at most {len(SERIES)} runs per report so colours stay distinguishable"
+            f"compare at most {len(RUN_COLORS)} runs per report so colours stay distinguishable"
         )
-    return SERIES[: len(runs)]
+    return RUN_COLORS[: len(runs)]
 
 
 def loss_curves(runs):
@@ -120,7 +140,7 @@ def loss_curves(runs):
         "Total loss (CE)",
         "Atom loss (CE)",
         "Bond loss (CE)",
-        "Val NLL (nats / molecule)",
+        "Val NLL per molecule",
     )
     for ax, title in zip(axes, titles):
         ax.set(title=title, xlabel=_xlabel(runs, "metrics"))
@@ -195,7 +215,7 @@ def sample_quality(runs):
 
 
 def _test_samples(run):
-    path = run["dir"] / "test_samples.pt"
+    path = run["eval_dir"] / "test_samples.pt"
     if "test_samples" not in run and path.exists():
         run["test_samples"] = torch.load(path, weights_only=False)
         run["breakdown"] = failure_breakdown(**run["test_samples"], info=run["info"])
@@ -269,10 +289,15 @@ def _recall_curve(bins, part, i):
     return curve
 
 
+DENOISING_RECALL_RUNS = 3
+
+
 def denoising_recall(runs):
     tested = _tested(runs, "denoising")
     if not tested:
         return None
+    dropped = [run["name"] for run in tested[DENOISING_RECALL_RUNS:]]
+    tested = tested[:DENOISING_RECALL_RUNS]
     panels = _recall_panels(tested[0]["info"])
     if max(len(classes) for _, classes in panels) > len(CLASS_COLORS):
         raise ValueError(
@@ -306,14 +331,10 @@ def denoising_recall(runs):
         )  # in class order 1 per
     axes[0].set(ylabel="recall", ylim=(0, 1.05))
     if len(tested) > 1:
-        fig.suptitle(
-            "  ".join(
-                f"{s}: {r['name']}"
-                for s, r in zip(("solid", "dashed", "dotted"), tested)
-            ),
-            fontsize=6.5,
-            color=INK_2,
-        )
+        legend = "  ".join(f"{s}: {r['name']}" for s, r in zip(("solid", "dashed", "dotted"), tested))
+        if dropped:
+            legend += "   (not shown: " + ", ".join(dropped) + ")"
+        fig.suptitle(legend, fontsize=6.5, color=INK_2)
     fig.tight_layout()
     return fig
 
@@ -392,7 +413,7 @@ def reference_fingerprints(run, reference_size=REFERENCE_EXAMPLES):
 
 
 def generated_smiles(run):
-    path = run["dir"] / "test_samples.smi"
+    path = run["eval_dir"] / "test_samples.smi"
     if path.exists():
         return [
             line.split("\t")[0].strip() or None
@@ -641,7 +662,8 @@ SWEEP_METRICS = (
 )
 
 
-def _value(run, key):
+def metric(run, key):
+    """A run's test metric, wherever it lives: the sample summary or the top level of test_results.json."""
     test = run["test"]
     return test["samples"].get(key) if key in test["samples"] else test.get(key)
 
@@ -678,7 +700,7 @@ def sweep_table(runs, base):
             _fmt(memory, 1),
         ]
         for key, _, _, digits in SWEEP_METRICS:
-            value, reference = _value(run, key), _value(base, key)
+            value, reference = metric(run, key), metric(base, key)
             delta = (
                 "-"
                 if run is base or value is None or reference is None
@@ -688,7 +710,7 @@ def sweep_table(runs, base):
         return tuple(cells)
 
     def effect(run):
-        value, reference = _value(run, "test_nll"), _value(base, "test_nll")
+        value, reference = metric(run, "test_nll"), metric(base, "test_nll")
         return (
             -abs(value - reference)
             if value is not None and reference is not None
@@ -716,7 +738,7 @@ def sweep_table(runs, base):
 
 
 def _delta(run, base, key):
-    value, reference = _value(run, key), _value(base, key)
+    value, reference = metric(run, key), metric(base, key)
     return None if value is None or reference is None else value - reference
 
 
@@ -837,10 +859,17 @@ def varied(run, base):
             if reference.get(key) != config.get(key)]
 
 
+def group_of(run, base):
+    """Name of the sweep group a run belongs to: the configuration entry it changes against the base."""
+    return _group(varied(run, base))
+
+
 def _group(changes):
     keys = [key for key, _ in changes]
     if not keys:
         return "repeated base"
+    if "transition" in keys:
+        return "transition"
     if all(key.endswith(".features.node_index") for key in keys):
         return "node_index"
     if all(".features." in key for key in keys):
@@ -878,7 +907,7 @@ def _minutes(lookup, epochs):
     return out
 
 
-def learning_curves(runs, base, key="val_nll", title="Validation NLL (nats / molecule)"):
+def learning_curves(runs, base, key="val_nll", title="Validation NLL per molecule"):
     """One panel per swept parameter: the base against the runs that change exactly that parameter. The training
     losses themselves are not comparable across the sweep (the edge weight and the transition matrix change the
     objective), so the panels show the validation bound over wall-clock time.
@@ -976,57 +1005,69 @@ def validity_vs_stability(runs, baselines=None):
 
 
 COST_PANELS = (("validity", "Validity"), ("mol_stable", "Molecule stability"))
+COST_SPREAD = 1.25  # a sweep group counts as cost-varying when its slowest run takes this much longer than its fastest
 
 
-def _worth_labelling(points, values, base, base_cost):
-    ranked = sorted((run for run, _ in points if values[id(run)] is not None), key=lambda r: values[id(r)])
-    notable = {id(run) for run in ranked[:2] + ranked[-2:]}
-    if base is not None:
-        notable.add(id(base))
-    if base_cost:
-        notable |= {id(run) for run, cost in points if abs(cost - base_cost) > 0.05 * base_cost}
-    return notable
+def _variant_value(changes):
+    return ", ".join(sorted({str(value) for _, value in changes}))
 
 
-def quality_vs_cost(runs, base=None):
-    tested = [run for run in runs if run["test"]]
-    points = [(run, _cost(run)[0]) for run in tested]
-    points = [(run, cost) for run, cost in points if cost is not None]
-    if not points:
+def quality_vs_cost(runs, base):
+    """What a minute of training buys. Only a few parameters change the cost at all; those are drawn as a curve
+    through their values, the rest sit in an unlabelled cluster at the cost of the base."""
+    tested = [run for run in runs if run["test"] and _cost(run)[0] is not None]
+    if base not in tested:
         return None
-    labels = _short_labels([run["name"] for run in tested])
-    base_cost = _cost(base)[0] if base is not None else None
-    costs = [cost for _, cost in points]
-    span = (max(costs) - min(costs)) or 1.0
-    fig, axes = figure(FULL_WIDTH, 2.6, 1, len(COST_PANELS))
-    for ax, (key, title) in zip(axes, COST_PANELS):
-        values = {id(run): run["test"]["samples"].get(key) for run, _ in points}
-        if not any(v is not None for v in values.values()):
-            continue
-        notable = _worth_labelling(points, values, base, base_cost)
-        reference = values.get(id(base)) if base is not None else None
-        if reference is not None and base_cost is not None:
-            ax.axhline(reference, color=MUTED, lw=0.7, ls="--", zorder=1)
-            ax.axvline(base_cost, color=MUTED, lw=0.7, ls="--", zorder=1)
-        middle = min(costs) + span / 2
-        for run, cost in points:
-            value = values[id(run)]
-            if value is None:
+    cost = {id(run): _cost(run)[0] for run in tested}
+    families = {}
+    for run in tested:
+        if run is not base:
+            families.setdefault(group_of(run, base), []).append(run)
+    varying, flat = {}, []
+    for name, members in sorted(families.items()):
+        costs = [cost[id(run)] for run in members] + [cost[id(base)]]
+        if min(costs) > 0 and max(costs) / min(costs) > COST_SPREAD:
+            varying[name] = sorted(members + [base], key=lambda run: cost[id(run)])
+        else:
+            flat += members
+    panels = [(key, title) for key, title in COST_PANELS
+              if any(run["test"]["samples"].get(key) is not None for run in tested)]
+    if not panels:
+        return None
+    width = FULL_WIDTH if len(panels) > 1 else HALF_WIDTH * 1.7
+    fig, axes = figure(width, 2.8, 1, len(panels), squeeze=False)
+    for ax, (key, title) in zip(axes.flat, panels):
+        value = {id(run): run["test"]["samples"].get(key) for run in tested}
+        if value[id(base)] is not None:
+            ax.axhline(value[id(base)], color=MUTED, lw=0.7, ls="--", zorder=1)
+        ax.axvline(cost[id(base)], color=MUTED, lw=0.7, ls="--", zorder=1)
+        for run in flat:
+            if value[id(run)] is not None:
+                ax.plot(cost[id(run)], value[id(run)], ls="none", marker="o", ms=3, color=MUTED, zorder=2)
+        for family, ((name, members), color) in enumerate(zip(varying.items(), RUN_COLORS[1:])):
+            points = [(cost[id(run)], value[id(run)]) for run in members if value[id(run)] is not None]
+            if len(points) < 2:
                 continue
-            is_base = run is base
-            color = SERIES[0] if is_base else INK_2
-            ax.plot(cost, value, ls="none", marker="o", ms=6 if is_base else 3.5, color=color,
-                    zorder=4 if is_base else 3)
-            if id(run) not in notable:
-                continue
-            right = cost > middle
-            ax.annotate(labels[run["name"]], (cost, value), textcoords="offset points",
-                        xytext=(-5 if right else 5, 3), ha="right" if right else "left",
-                        fontsize=5.5, color=color)
-        ax.set(title=title, xlabel="minutes per epoch", ylabel=title,
-               xlim=(min(costs) - 0.12 * span, max(costs) + 0.12 * span))
+            ax.plot([x for x, _ in points], [y for _, y in points], color=color, lw=1.1, marker="o", ms=3.5,
+                    zorder=3, label=name)
+            for run in members:
+                if run is not base and value[id(run)] is not None:
+                    below = family % 2 == 0
+                    ax.annotate(_variant_value(varied(run, base)), (cost[id(run)], value[id(run)]),
+                                textcoords="offset points", xytext=(0, -9 if below else 7), ha="center",
+                                va="top" if below else "bottom", fontsize=5.5, color=color)
+        if value[id(base)] is not None:
+            ax.plot(cost[id(base)], value[id(base)], ls="none", marker="o", ms=7, color=SERIES[0], zorder=5)
+            ax.annotate("base", (cost[id(base)], value[id(base)]), textcoords="offset points", xytext=(8, 1),
+                        fontsize=6, color=SERIES[0], zorder=5)
+        ax.set(title=title, xlabel="minutes per epoch", ylabel=title)
         ax.grid(True)
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    if flat:
+        handles.append(Line2D([], [], color=MUTED, ls="none", marker="o", ms=3,
+                              label=f"{len(flat)} runs at the cost of the base"))
     fig.tight_layout()
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=min(len(handles), 4))
     return fig
 
 
@@ -1106,8 +1147,9 @@ OVERVIEW = (
 
 
 def dataset_label(run):
+    """The dataset of a run, without the flag that only says how bonds are encoded, plus the subset if it is one."""
     subset = run["config"].get("subset_size")
-    return run["info"].key + (f" ({subset // 1000}k)" if subset else "")
+    return run["info"].key.removesuffix("_arom") + (f" ({subset // 1000}k)" if subset else "")
 
 
 def overview_table(runs, baselines_of):
@@ -1126,7 +1168,7 @@ def overview_table(runs, baselines_of):
             for entry in baselines["baselines"].values():
                 rows.append((label, entry["name"], *(_fmt(entry.get(key)) for key, _ in OVERVIEW)))
         for run in members:
-            rows.append((label, run["name"], *(_fmt(_value(run, key)) for key, _ in OVERVIEW)))
+            rows.append((label, run["name"], *(_fmt(metric(run, key)) for key, _ in OVERVIEW)))
     return Table(
         "overview",
         "Overview without ablations over all model types with a selection of metrics.",
