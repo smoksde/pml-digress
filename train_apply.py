@@ -1,18 +1,3 @@
-"""
-New file train_apply.py
-
-like in task sheet, to dispatch training (with model selection on val loss) and returning predictions for the test data. E.g.
-
-from train_apply import train_apply
-    out = train_apply("digress", "qm9")                       # paper setting on QM9 (no ExtraFeatures)
-    out = train_apply("digress", "qm9", extra_features="all, molecular_features=True")  #DiGress complete setup for QM9
-    out = train_apply("digress", "qm9", transition="uniform") # noise-model comparison using uniform rather than default marginal
-    out = train_apply("digress", "moses", subset_size=200_000, max_minutes=110) ....
-
-Every argument except method and dataset has a default. Calling again with same run_name resumes the run from its last checkpoint and then evaluates-.
-
-"""
-
 from digress.config import (
     DIFFUSION_STEPS,
     EDGE_LOSS_WEIGHT,
@@ -58,15 +43,7 @@ def train_apply(method="digress", dataset="qm9", *, run_name=None,
                 max_minutes=None, seed=RANDOM_SEED,
                 # evaluation
                 num_samples=None, max_test=TEST_EVAL_SIZE, distribution_metrics=True, by_t=VAL_BY_T):
-    """Train `method` on `dataset` and return predictions for its test split.
 
-    Returns a dict with
-      samples:   (atoms, adj, mask) of `num_samples` generated graphs (default: 10k QM9 / 25k MOSES, as in the paper)
-      smiles:    their SMILES (relaxed validity, largest fragment; None = invalid)
-      metrics:   test CE (overall; per t if by_t), test NLL, sample quality, distribution metrics (digress.evaluation.test)
-      denoising: per-noise-level clean-graph prediction metrics on the test graphs
-      run_dir, finished (False if stopped by max_minutes; call again with the same run_name to continue)
-    """
     from digress.evaluation.test import evaluate_run, save_samples
     from digress.training.api import run_training
     from digress.training.checkpoint import load_run
