@@ -1,8 +1,3 @@
-"""
-changes: DiscreteDiffusion now stores T itself, limit_distribution/make_diffusion 
-for supporting also uniform transition alongside marginal.
-"""
-
 import torch
 import torch.nn.functional as F
 
@@ -20,7 +15,6 @@ def cosine_alpha_schedule(T, s=COSINE_SCHEDULE_OFFSET):
 
 
 def limit_distribution(marginal, transition):
-    """Stationary distribution of the noise: data marginals (default) or uniform over the classes"""
     marginal = torch.as_tensor(marginal, dtype=torch.float32)
     if transition == "marginal":
         return marginal
@@ -30,7 +24,6 @@ def limit_distribution(marginal, transition):
 
 
 class DiscreteDiffusion:
-    """Q_t = alpha_t I + (1 - alpha_t) 1 m^T : keep the class or resample it from the limit distribution m"""
 
     def __init__(self, limit_dist, num_timesteps):
         self.m = torch.as_tensor(limit_dist, dtype=torch.float32)
@@ -56,23 +49,20 @@ class DiscreteDiffusion:
 
     @property
     def beta0(self):
-        """Noise of the step that produces z_0 in the L0 (reconstruction) term. The reference's noise schedule has T + 1
-        betas and uses betas[0]; we have T steps (alpha_bar_0 = 1), so the first step's beta stands in for it."""
+        """Noise of the step that produces z_0 in the L0 (reconstruction) term. The reference impl. noise schedule has T + 1
+        betas and uses betas[0]. We have T steps (alpha_bar_0 = 1), so first step's beta."""
         return 1.0 - self.alphas[0].item()
 
     def _matrix(self, a, device):
-        # a (bs,) -> a I + (1 - a) 1 m^T, (bs, K, K)
         a = a.to(device).float().view(-1, 1, 1)
         eye = torch.eye(self.K, device=device)
         return a * eye + (1 - a) * self.m.to(device)[None, None, :]
 
     def Qt(self, t):
-        """One-step transition matrices Q_t[from, to] for t (bs,) in 1..T."""
         t = torch.as_tensor(t).long()
         return self._matrix(self.alphas.to(t.device)[t - 1], t.device)
 
     def Qbar(self, t):
-        """Cumulative transition matrices Qbar_t[x0, z_t] for t (bs,) in 0..T; Qbar_0 = I."""
         t = torch.as_tensor(t).long()
         bars = torch.cat([torch.ones(1), self.alpha_bars]).to(t.device)
         return self._matrix(bars[t], t.device)
