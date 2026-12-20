@@ -6,17 +6,17 @@
 #SBATCH --mem=16G
 #SBATCH --constraint="80gb|40gb"
 #SBATCH --output=logs/%x_%j.out
-# Per run, after ran cluster/train.sh: test CE, test NLL, denoising metrics and sample quality of the
-# final weights (last.pt, as the reference implementation tests right after training; --checkpoint epoch_XXXX.pt
-# picks one of the top-5 val-NLL checkpoints instead). Writes test_results.json, test_samples.pt and test_samples.smi
+# Per run, after ran cluster/train.sh: test CE, test NLL, denoising metrics and sample quality of
+# final weights. Writes test_results.json, test_samples.pt and test_samples.smi
 # into outputs/runs/<run_name>/.
-# - Use a GPU partition, the digress paper's values are used as -n defaults 10000 (QM9) / 25000 (MOSES).
+# Use a gpu partition, the digress paper's values are used as -n defaults 10000 (QM9) / 25000 (MOSES).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/evaluate_test.sh <run_name> [--checkpoint epoch_0420.pt] [-n 1000] [...]
 # Other arguments are passed to digress.cli.evaluate_test (--max-test, --reference-size, --no-distribution, --by-t, ...).
-# WHEN EVALUATING MOSES::
+# WHEN EVALUATING MOSES:: (?)
 #OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 sbatch --account=<account> --mem=32G cluster/evaluate_test.sh digress_moses -n 2048 --max-test 20000 --reference-size 20000
 # for QM9 maybe also reduce -n from the default 10k, --max-test --reference-size ? --timing now first (qm9h and moses)
+#works without doing this as well; just use 64G RAM for moses eval.
 set -e
 
 RUN_NAME=${1:?usage: cluster/evaluate_test.sh <run_name> [evaluate_test arguments]}

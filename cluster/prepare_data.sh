@@ -6,15 +6,15 @@
 #SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
 # Builds the dataset cache in outputs/cache/ from the MOSES csv files in $MOSES_DIR. No GPU is used; swap the
-# partition / --gpus-per-node for a CPU partition if your account has one.
+# partition /
 # $MOSES_DIR is mounted read-only, so it must already contain train.csv, test.csv and test_scaffolds.csv (header row
-# with a SMILES column, as in the MOSES GitHub); the folder must exist, otherwise apptainer refuses to start.
+# with a SMILES column). The folder must exist it will not start.
 # To let the code download the files instead, point MOSES_DIR to a writable folder, e.g.
 #   MOSES_DIR=$PWD/moses_data sbatch ... (and drop the :ro from its --bind below).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/prepare_data.sh [--dataset moses] [--no-aromatic]
-# MOSES keeps aromatic bonds as a 5th edge class by default (as the reference; cache moses_arom_cache.pt);
-# --no-aromatic builds the kekulized cache (moses_cache.pt). qm9 / qm9h are kekulized unless --aromatic is given.
+# MOSES keeps aromatic bonds as a 5th edge class by default (as the reference impl.; cache moses_arom_cache.pt);
+# --no-aromatic builds without aromatic bonds (caches w/o aromatic)
 set -e
 
 export DATASETS_DATASET_DIR=/home/space/datasets/qm9_pyg

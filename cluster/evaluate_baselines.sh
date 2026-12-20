@@ -5,6 +5,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
+# Optiononal
 # Once per dataset (variant), again after data changes: non-learned baselines, with 16 drawn
 # samples each (img). Writes baseline_results.json and <baseline>.png to outputs/baselines/<dataset>[_sub<N>][_arom]/.
 # Give the !!same!! --dataset / --subset-size / --aromatic args as the training run (moses uses aromatic by default): report_runs looks for the baselines in the

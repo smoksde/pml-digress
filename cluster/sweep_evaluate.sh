@@ -5,7 +5,6 @@
 #
 # usage (from the repo root, on the login node; it calls sbatch, so do not wrap it in sbatch):
 #   bash cluster/sweep_evaluate.sh --dataset qm9h [options] [-- extra evaluate_test arguments]
-# There is no --account: sbatch takes the account from $SBATCH_ACCOUNT or your default SLURM account.
 # options (those of cluster/sweep.sh select the runs):
 #   --dataset D / --model M / --sweeps FILE / --only P[,P...] / --default / --no-default   as in cluster/sweep.sh
 #   --checkpoint F    evaluate checkpoints/F (e.g. epoch_0420.pt) instead of last.pt; the same file name for every run

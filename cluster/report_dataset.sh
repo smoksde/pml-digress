@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --output=logs/%x_%j.out
-# optional, slow: ~15-20 min: scan of the raw QM9 data (moses?), split checks and data-quality
+# optional: scan of the raw QM9 data (moses?), split checks and data-quality (also locally possible)
 # tables / figures. Writes to outputs/report_assets/data/ (override with --out).
 # usage (from the repo root):
 #   sbatch --account=<account> cluster/report_dataset.sh --subset-size 50000   # check the 50k training subset

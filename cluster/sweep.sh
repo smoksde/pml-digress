@@ -14,13 +14,13 @@
 #   --only P[,P...]   only these parameters (and no default run unless --default is given)
 #   --default         also submit the default run together with --only
 #   --no-default      do not submit the default run
-#   --max-minutes M   wall time per job before it saves last.pt and exits (default 65; the partition allows 2 h)
+#   --max-minutes M   wall time per job before it saves last.pt and exits (default 65, for longer than 2h adjust train.sh)
 #   --dry-run         print the sbatch commands, submit nothing
 #   --list            print the run names of the sweep, one per line (used by cluster/sweep_evaluate.sh), submit nothing
-# Every run gets ONE job of --max-minutes; re-running this script resumes the runs from last.pt for another job.
+# Every run gets one job of --max-minutes; re-running this script resumes the runs from last.pt for another job.
 # Re-running is safe: a run whose job is still queued or running (same job name in squeue) is skipped, the others resume
-# from last.pt. Flags after "--" (e.g. -- --extra-features all --molecular-features) are added to every run INCLUDING the
-# default one, and are not part of the run name; leave them out to sweep from the pure CLI defaults.
+# from last.pt. Flags after "--" (e.g. -- --extra-features all --molecular-features) are added to every run inclusing the
+# default one, and are not part of the run name. Don't pass additional flags for default run (config.py defaults)
 set -euo pipefail
 
 DATASET=qm9
