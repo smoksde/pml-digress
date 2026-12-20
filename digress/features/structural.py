@@ -2,14 +2,11 @@
 Inputs: E (bs, n, n, de) one-hot noisy bonds with zero rows on the diagonal / padding,
         node_mask (bs, n) bool.
 Analogous to author's code (see in /src/diffusion/extra_features.py of original DiGress reference implementation).
-Using float64 (switched back to 64)
-Graphs are padded not to `max_atoms` but the max per batch.
 """
 import torch
 
 
 def _adjacency(E, node_mask):
-    """0/1 adjacency of the real atoms (any bond class), float64."""
     mask = node_mask.to(torch.float64)
     return E[..., 1:].sum(dim=-1).to(torch.float64) * mask.unsqueeze(1) * mask.unsqueeze(2)
 
@@ -23,9 +20,7 @@ def _trace(M):
 
 
 def k_cycles(adj):
-    """Node counts of 3, 4, 5-cycles (bs, n, 3) and graph counts of 3 to 6-cycles (bs, 4) (KNodeCycles)"""
 
-    # TODO: the 5-cycle formula is incorrect. fix later today before run on cluster.
     A = adj
     d = A.sum(dim=-1)
     A2 = A @ A
@@ -39,12 +34,6 @@ def k_cycles(adj):
 
     c4 = _diag(A4) - d * (d - 1) - (A @ d.unsqueeze(-1)).sum(dim=-1)
     k4x, k4y = c4 / 2, c4.sum(dim=-1) / 8
-
-    # fixed: not working properly (overcounting) for whenever two triangles at a node share an edge
-    # (for example K4 giving 6 per node)
-    #triangles = _diag(A3)
-    #c5 = _diag(A5) - 2 * triangles * d - (A @ triangles.unsqueeze(-1)).sum(dim=-1) + triangles
-    #k5x, k5y = c5 / 2, c5.sum(dim=-1) / 10
 
     # following formula by authors' code
     triangles = _diag(A3) / 2  # triangles through each node
@@ -75,20 +64,17 @@ def k_cycles(adj):
 
 
 def node_cycle_features(E, node_mask):
-    """NodeCycleFeatures: cycle counts / 10, capped at 1. Returns (bs, n, 3) and (bs, 4), float64."""
     x, y = k_cycles(_adjacency(E, node_mask))
     x = x * node_mask.unsqueeze(-1)
     return (x / 10).clamp(max=1), (y / 10).clamp(max=1)
 
 
 def compute_laplacian(adjacency):
-    """Laplacian D-A (symmetric)"""
     L = torch.diag_embed(adjacency.sum(dim=-1)) - adjacency
     return (L + L.transpose(1, 2)) / 2
 
 
 def get_eigenvalues_features(eigenvalues, k=5):
-    """Number of connected components (eigenvalues < 1e-5) and the first k non-zero eigenvalues, padded with 2"""
     bs, n = eigenvalues.shape
     n_connected = (eigenvalues < 1e-5).sum(dim=-1)
     to_extend = int(n_connected.max()) + k - n
@@ -99,9 +85,6 @@ def get_eigenvalues_features(eigenvalues, k=5):
 
 
 def get_eigenvectors_features(vectors, node_mask, n_connected, k=2):
-    """Indicator of nodes outside the largest connected component (bs, n, 1)
-    and the first k eigenvectors of non-zero eigenvalues (bs, n, k).
-    `vectors` holds the eigenvectors in columns."""
     bs, n = vectors.size(0), vectors.size(1)
     first_ev = torch.round(vectors[:, :, 0], decimals=3) * node_mask
     # rndm value like in reference implementation
@@ -118,9 +101,6 @@ def get_eigenvectors_features(vectors, node_mask, n_connected, k=2):
 
 
 def eigen_features(E, node_mask, mode):
-    """EigenFeatures.
-    mode "eigenvalues": (n_components (bs, 1), 5 eigenvalues (bs, 5));
-    mode "all": additionally (outside-largest-component indicator (bs, n, 1), 2 eigenvectors (bs, n, 2))"""
     A = _adjacency(E, node_mask)
     L = compute_laplacian(A)
     n = L.shape[-1]
@@ -144,10 +124,6 @@ def eigen_features(E, node_mask, mode):
 
 #like reference:
 class StructuralFeatures:
-    """ExtraFeatures of the reference implementation for extra_features in {"cycles", "eigenvalues", "all"}
-
-    X: cycles [k3, k4, k5] (+ "all": [outside-largest-component, eigvec 1, eigvec 2])
-    y: [n / n_max, k3, k4, k5, k6] (+ "eigenvalues"/"all": [n_components, 5 smallest non-zero eigenvalues])"""
 
     def __init__(self, mode, max_atoms):
         if mode not in ("cycles", "eigenvalues", "all"):
