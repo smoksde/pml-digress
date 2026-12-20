@@ -2,8 +2,8 @@ import argparse
 from pathlib import Path
 
 from digress.config import BASELINES_DIR
-from digress.report.runs import (effect_sizes, learning_curves, load_baselines, load_run, noise_floor,
-                                 quality_vs_cost, sweep_table, validity_vs_stability)
+from digress.report.runs import (denoising_floor, effect_sizes, learning_curves, load_baselines, load_run,
+                                 noise_floor, quality_vs_cost, sweep_table, validity_vs_stability)
 from digress.report.style import save
 from digress.report.tables import format_table, write_tables
 
@@ -44,6 +44,7 @@ def main():
     for name, figure in (("effect_sizes", effect_sizes(runs, base, floor)),
                          ("learning_curves", learning_curves(runs, base)),
                          ("quality_vs_cost", quality_vs_cost(runs, base)),
+                         ("denoising_floor", denoising_floor(runs, base)),
                          ("validity_vs_stability", validity_vs_stability(runs, baselines))):
         if figure is not None:
             save(figure, out / "figures" / f"{name}.pdf")

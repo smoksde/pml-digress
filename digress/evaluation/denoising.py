@@ -50,7 +50,7 @@ def denoising_table(results, bond_labels=BOND_LABELS):
              *(f"{v:.2f}" for v in r["bonds"]["recall"][1:]), f"{r['atoms']['balanced_accuracy']:.2f}")
             for k, r in results.items()]
     return Table("denoising", "Clean-graph prediction on the test split by noise level.",
-                 ("t", "Bond acc", "Bond bAcc", *(f"R {b}" for b in labels[1:n_bonds]), "Atom bAcc"), rows,
+                 ("t", "Bond\nacc", "Bond\nbAcc", *(f"R\n{b}" for b in labels[1:n_bonds]), "Atom\nbAcc"), rows,
                  ("acc: accuracy; bAcc: balanced accuracy (mean recall over classes); R: recall of a bond class. "
                   "Recall per atom type is shown in the recall figure; all metrics are in test_results.json.",))
 

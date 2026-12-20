@@ -498,19 +498,19 @@ def load_baselines(path):
 COMPARISON = (
     ("validity", "Valid"),
     ("uniqueness", "Unique"),
-    ("atm_stable", "Atom stable"),
-    ("mol_stable", "Mol stable"),
+    ("atm_stable", "Atom\nstable"),
+    ("mol_stable", "Mol\nstable"),
 )
 DISTRIBUTION = (
     ("vun", "VUN"),
     ("novelty", "Novel"),
-    ("relaxed_validity", "Valid rel."),
-    ("uniqueness_relaxed", "Unique rel."),
-    ("novelty_relaxed", "Novel rel."),
-    ("tv_n_atoms", "TV size"),
-    ("tv_atom_types", "TV atoms"),
-    ("tv_bond_types", "TV bonds"),
-    ("tv_valence", "TV valence"),
+    ("relaxed_validity", "Valid\nrel."),
+    ("uniqueness_relaxed", "Unique\nrel."),
+    ("novelty_relaxed", "Novel\nrel."),
+    ("tv_n_atoms", "TV\nsize"),
+    ("tv_atom_types", "TV\natoms"),
+    ("tv_bond_types", "TV\nbonds"),
+    ("tv_valence", "TV\nvalence"),
 )
 
 
@@ -555,8 +555,8 @@ def comparison_table(runs, baselines=None):
         (
             "Generator",
             "Epochs",
-            "Test CE",
-            "Test NLL",
+            "Test\nCE",
+            "Test\nNLL",
             *(label for _, label in COMPARISON),
         ),
         rows,
@@ -597,12 +597,12 @@ def distribution_table(runs, baselines=None):
 
 BASELINE_METRICS = (
     ("validity", "Valid"),
-    ("atm_stable", "Atom stable"),
-    ("mol_stable", "Mol stable"),
+    ("atm_stable", "Atom\nstable"),
+    ("mol_stable", "Mol\nstable"),
     ("vun", "VUN"),
     ("novelty", "Novel"),
-    ("tv_atom_types", "TV atoms"),
-    ("tv_valence", "TV valence"),
+    ("tv_atom_types", "TV\natoms"),
+    ("tv_valence", "TV\nvalence"),
 )
 
 
@@ -634,10 +634,10 @@ def baseline_table(runs, baselines=None):
 
 
 SWEEP_METRICS = (
-    ("test_nll", "Test NLL", "$\\Delta$ NLL", 2),
+    ("test_nll", "Test\nNLL", "$\\Delta$ NLL", 2),
     ("validity", "Valid", "$\\Delta$ Valid", 3),
-    ("atm_stable", "Atom stable", "$\\Delta$ Atom", 3),
-    ("mol_stable", "Mol stable", "$\\Delta$ Mol", 3),
+    ("atm_stable", "Atom\nstable", "$\\Delta$ Atom", 3),
+    ("mol_stable", "Mol\nstable", "$\\Delta$ Mol", 3),
 )
 
 
@@ -698,7 +698,7 @@ def sweep_table(runs, base):
     rows = [row(base)] + [
         row(run) for run in sorted((r for r in tested if r is not base), key=effect)
     ]
-    header = ("Run", "Epochs", "min/ep.", "GPU (GB)")
+    header = ("Run", "Epochs", "min/ep.", "GPU\n(GB)")
     for _, value_label, delta_label, _digits in SWEEP_METRICS:
         header += (value_label, delta_label)
     return Table(
@@ -1028,3 +1028,109 @@ def quality_vs_cost(runs, base=None):
         ax.grid(True)
     fig.tight_layout()
     return fig
+
+
+DENOISING_PARTS = (("atoms", "Atom types"), ("bonds", "Bond types"))
+
+
+def _denoising_bins(run):
+    """The denoising buckets of a run on a t/T axis: the levels are a fixed fraction of each run's own T, so runs
+    with a different number of diffusion steps line up."""
+    bins = run["test"].get("denoising") if run["test"] else None
+    if not bins:
+        return None
+    steps = max(int(key.split("-")[1]) for key in bins)
+    return [sum(int(v) for v in key[1:].split("-")) / 2 / steps for key in bins], list(bins.values())
+
+
+def _deviating(curves):
+    """Indices of the curves that leave the pack, against the pointwise median and the typical spread."""
+    if len(curves) < 3:
+        return set()
+    middle = [sorted(curve[i] for curve in curves)[len(curves) // 2] for i in range(len(curves[0]))]
+    gaps = [max(abs(v - m) for v, m in zip(curve, middle)) for curve in curves]
+    limit = max(6 * sorted(gaps)[len(gaps) // 2], 0.03)
+    return {i for i, gap in enumerate(gaps) if gap > limit}
+
+
+def denoising_floor(runs, base=None):
+    """Denoising quality against the two levels it can never fall below: always predicting the majority class, and
+    chance over the classes. Accuracy flatters the model at high noise, the balanced variant does not."""
+    tested = [run for run in runs if run["test"] and run["test"].get("denoising")]
+    if not tested:
+        return None
+    labels = _short_labels([run["name"] for run in tested])
+    data = [_denoising_bins(run) for run in tested]
+    deviating = set()
+    for part, _ in DENOISING_PARTS:
+        deviating |= _deviating([[b[part]["balanced_accuracy"] for b in bins] for _, bins in data])
+    deviating -= {tested.index(base)} if base in tested else set()
+    palette = dict(zip(sorted(deviating), SERIES[1:] + CLASS_COLORS[3:]))
+    fig, axes = figure(FULL_WIDTH, 2.7, 1, len(DENOISING_PARTS), sharey=True)
+    for ax, (part, title) in zip(axes, DENOISING_PARTS):
+        support = data[0][1][0][part]["support"]
+        majority, chance = max(support) / sum(support), 1 / len(support)
+        for level, note, below in ((majority, "majority class only", True), (chance, "chance", False)):
+            ax.axhline(level, color=INK_2, lw=0.8, ls=":", zorder=2)
+            ax.annotate(note, (0.015, level), xycoords=("axes fraction", "data"), textcoords="offset points",
+                        xytext=(0, -4 if below else 3), va="top" if below else "bottom",
+                        fontsize=5.5, color=INK_2)
+        for index, (run, (x, bins)) in enumerate(zip(tested, data)):
+            is_base = run is base
+            color = SERIES[0] if is_base else palette.get(index, MUTED)
+            width = 1.5 if is_base or index in palette else 0.9
+            order = 5 if is_base else (4 if index in palette else 1)
+            for metric, style in (("accuracy", "-"), ("balanced_accuracy", "--")):
+                ax.plot(x, [b[part][metric] for b in bins], color=color, lw=width, ls=style, zorder=order)
+        ax.set(title=title, xlabel="noise level $t/T$", xlim=(0, 1), ylim=(0, 1.05))
+        ax.grid(True, axis="y")
+    axes[0].set_ylabel("accuracy (solid) / balanced (dashed)")
+    handles = [Line2D([], [], color=SERIES[0], lw=1.5, label=f"{labels[base['name']]} (base)")] if base in tested else []
+    handles += [Line2D([], [], color=palette[i], lw=1.5, label=labels[tested[i]["name"]]) for i in sorted(palette)]
+    handles.append(Line2D([], [], color=MUTED, lw=0.9, label=f"other runs ({len(tested) - len(palette) - (base in tested)})"))
+    fig.tight_layout()
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=min(len(handles), 4))
+    return fig
+
+
+OVERVIEW = (
+    ("validity", "Valid"),
+    ("valid_connected", "V+C"),
+    ("uniqueness", "Unique"),
+    ("novelty", "Novel"),
+    ("vun", "VUN"),
+    ("atm_stable", "Atom\nstable"),
+    ("mol_stable", "Mol\nstable"),
+    ("tv_valence", "TV\nvalence"),
+)
+
+
+def dataset_label(run):
+    subset = run["config"].get("subset_size")
+    return run["info"].key + (f" ({subset // 1000}k)" if subset else "")
+
+
+def overview_table(runs, baselines_of):
+    """Milestones and datasets side by side: every generator against the two non-learned baselines of its own
+    dataset. Rows are grouped by dataset because the baselines, the atom list and the graph sizes differ."""
+    groups = {}
+    for run in runs:
+        if run["test"]:
+            groups.setdefault(dataset_label(run), []).append(run)
+    if not groups:
+        return None
+    rows = []
+    for label, members in groups.items():
+        baselines = next((b for b in map(baselines_of, members) if b), None)
+        if baselines:
+            for entry in baselines["baselines"].values():
+                rows.append((label, entry["name"], *(_fmt(entry.get(key)) for key, _ in OVERVIEW)))
+        for run in members:
+            rows.append((label, run["name"], *(_fmt(_value(run, key)) for key, _ in OVERVIEW)))
+    return Table(
+        "overview",
+        "Overview without ablations over all model types with a selection of metrics.",
+        ("Dataset", "Generator", *(label for _, label in OVERVIEW)),
+        rows,
+        align="ll" + "r" * len(OVERVIEW),
+    )
