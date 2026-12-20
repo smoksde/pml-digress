@@ -4,11 +4,6 @@ Nodes, edges and the global vector y are updated together. Attention scores are 
 the edge features (FiLM layer), the scores become the new edge features and y modifies both nodes and edges
 
 Without using node-index features every operation is permutation equivariant and the outputs permute with the inputs
-
-extra feat. added, (eigenvector features `all` equiv. (up to sign and basis))
-
-batches are padded to their largest graph, as the reference's to_dense_batch does
-
 """
 import math
 
@@ -90,7 +85,7 @@ class NodeEdgeBlock(nn.Module):
         # FiLM E -> X
         self.e_add, self.e_mul = nn.Linear(de, dx), nn.Linear(de, dx)
 
-        # FiLM y -> E (here dx and not de as in the authors' code)
+        # FiLM y -> E
         self.y_e_mul, self.y_e_add = nn.Linear(dy, dx), nn.Linear(dy, dx)
 
         # FiLM y -> X
@@ -204,7 +199,7 @@ class GraphTransformer(nn.Module):
                                        nn.Linear(hidden_mlp_dims["X"], output_dims["X"]))
         self.mlp_out_E = nn.Sequential(nn.Linear(hidden_dims["de"], hidden_mlp_dims["E"]), act_out,
                                        nn.Linear(hidden_mlp_dims["E"], output_dims["E"]))
-        # no global prediction target in unconditional generation setup: skipping the y head (would be width 0)
+        # no global prediction target in our unconditional generation setup: skipping the y head (would be width 0)
         self.mlp_out_y = (nn.Sequential(nn.Linear(hidden_dims["dy"], hidden_mlp_dims["y"]), act_out,
                                         nn.Linear(hidden_mlp_dims["y"], output_dims["y"]))
                           if output_dims["y"] else None) #None

@@ -18,7 +18,7 @@ MODEL_REGISTRY = {
 def new_model_config(model_type, dataset, diffusion_steps, y_dim=0, hidden_dim=None, n_layers=None, dropout=None,
                      features=None, n_heads=None):
     """Model config of a new run. `features` is a FeatureConfig (DiGress only), `n_heads` the number of
-    attention heads (DiGress only; must divide dx)"""
+    attention heads (DiGress: must divide dx)"""
     if model_type not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model type {model_type!r}; supported types: {', '.join(sorted(MODEL_REGISTRY))}")
     features = features or FeatureConfig()
@@ -45,7 +45,6 @@ def new_model_config(model_type, dataset, diffusion_steps, y_dim=0, hidden_dim=N
     if dropout is not None:
         raise ValueError("--dropout is only supported by the 'digress' model")
     params = {"time_dim": M1_MODEL_PARAMS["time_dim"], "y_dim": y_dim}
-    # as in M1: the MLP uses the configured width, the other M1 models their own default unless overridden
     if model_type == "mlp" or hidden_dim is not None:
         params["hidden_dim"] = hidden_dim or M1_MODEL_PARAMS["hidden_dim"]
     if n_layers is not None:
