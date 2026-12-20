@@ -81,7 +81,7 @@ def build_mol_with_partial_charges(atom_idx, bond_adj, mask, info=QM9):
     for i, j, b in _bonds(bond_adj, mask):
         mol.AddBond(idx_map[i], idx_map[j], info.bond_types[b - 1])
         error = _first_valence_error(mol)
-        if not error:  # None: all valences fine; (): unparsable message (the reference would fail an assert here)
+        if not error:  # None: all valences fine; (): unparsable message
             continue
         idx, valence = error
         atom = mol.GetAtomWithIdx(idx)
