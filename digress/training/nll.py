@@ -1,12 +1,3 @@
-""" Similarly to reference implmentation (Beginning T=0 already somewhat noised, we begin at T= 1 then 1...T)
-    NLL(G) = -log p(N)                                   node-count prior
-             + KL(m || q(z_T | G))                       kl_prior, about 0
-             + T * KL(q(z_{t-1} | z_t, G) || p_theta(z_{t-1} | z_t))   one t ~ U{1..T} per graph (unbiased for sum_t L_t)
-             - log p_theta(G | z_0)                      reconstruction; z_0 = one beta_0 step from G, model called at t = 0
-
-This is not the training loss (CE of the clean-graph prediction, mean per atom / pair and bonds weighted by lambda = 5):
-the "NLL" sums over atoms and pairs, has no lambda, and weights noise levels by the posterior KL div.
-"""
 import torch
 import torch.nn.functional as F
 
@@ -14,7 +5,7 @@ from digress.config import DEVICE, LOSS_EVAL_BATCH_SIZE
 from digress.data.graphs import edge_mask_from_nodes
 from digress.training.loss import compute_loss, denoise_loss, forward_noisy, noise_classes, prepare_batch
 
-EPS = 1e-7  # mask_distributions
+EPS = 1e-7
 NLL_PARTS = ("X_kl", "E_kl", "X_logp", "E_logp", "log_pN", "kl_prior")  # reported next to total, as `<prefix>_<part>_nll`
 
 
@@ -29,7 +20,6 @@ def _masked_kl(p, q, mask):
 
 
 def _weighted_sum(values, weight):
-    # where() rather than a product, so that a 0/0 in a padding entry cannot turn the sum into NaN - fixed
     return torch.where(weight > 0, values * weight, torch.zeros_like(values)).sum(-1)
 
 
@@ -38,14 +28,9 @@ def _masked_logp(logits, target, mask):
 
 
 def vlb_terms(atom_diffusion, bond_diffusion, count_dist, atoms0, bonds0, mask, atoms_t, bonds_t, logits_t, logits_0, t):
-    """Per-graph terms of the bound (doesn't sample or call model).
-
-    atoms0 / bonds0: clean integer classes (bs, n) / (bs, n (n - 1) / 2); mask (bs, n); atoms_t / bonds_t: z_t;
-    logits_t = (atom, bond) logits predicted from z_t at t (bs,) in 1..T; logits_0 = those predicted from z_0 at t = 0.
-    Returns a dict of (bs,) tensors: log_pN, kl_prior, X_kl, E_kl (one step, not times T), X_logp, E_logp."""
     mask = mask.bool()
     edge_mask = edge_mask_from_nodes(mask)
-    node_w, edge_w = mask.float(), 2.0 * edge_mask.float()  # every edge term counts twice (see the module docstring)
+    node_w, edge_w = mask.float(), 2.0 * edge_mask.float()  # every edge term counts twice, same as reference impl. (symmetric matrix)
     X0 = F.one_hot(atoms0, atom_diffusion.K).float()
     E0 = F.one_hot(bonds0, bond_diffusion.K).float()
     bs = atoms0.shape[0]
@@ -78,8 +63,6 @@ def nll_from_terms(terms, T):
 
 
 def vlb_batch(run, batch, t, edge_weight):
-    """Two forward passes at t, and at t = 0 for L0. Returns (per-graph terms incl. "nll", CE triple of forward
-    at t, which is the training loss on that batch)"""
     atoms0, mask0, bonds0, y0 = prepare_batch(run, batch)
     atoms_t, bonds_t = noise_classes(run, atoms0, bonds0, t)
     logits_t = forward_noisy(run, atoms_t, bonds_t, mask0, y0, t)
@@ -94,14 +77,7 @@ def vlb_batch(run, batch, t, edge_weight):
 
 
 def split_vlb(run, edge_weight, idx, prefix, by_t=False, batch_size=None):
-    """One evaluation pass over a split with newly drawn t and noise (as the reference, so repeated passes over the same
-    weights differ), in batches of batch_size graphs (default: the reference's val / test batch size for the dataset,
-    LOSS_EVAL_BATCH_SIZE). Returns a flat dict:
-    <prefix>_loss_ce / _atom_ce / _bond_ce   training loss (CE), mean over batches weighted by graphs
-    <prefix>_nll                             NLL bound, per-graph mean (nat. units per molecule; selection metric)
-    <prefix>_<part>_nll                      its parts; X_kl / E_kl already times T, as the reference logs them
-    <prefix>_t<t>_ce                         CE at each fixed t in val_ts(T) (with by_t)"""
-    from digress.training.loop import _evaluating, val_ts  # loop imports this module
+    from digress.training.loop import _evaluating, val_ts
 
     data = run.data
     batch_size = batch_size or LOSS_EVAL_BATCH_SIZE[run.info.name]

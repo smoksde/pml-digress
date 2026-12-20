@@ -1,19 +1,3 @@
-"""
-changes:
-
-a run has data, settings and the info and T properties.
-
-SETTING_KEYS saved at ckpt["settings"]
-
-resolve_settings() sets None values to not given/ specified, using the defaults and passed values if any.
-
-LEGACY_SETTINGS for Milestone 1 QM9 setting
-
-make_optimizer adds like in authors' code AdamW with amsgrad (for consistency, might not be needed if clipping grad.)
-
-load_for_sampling() replaced by load_run() taking a path as argument, returning a complete run in eval. modew
-"""
-
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,7 +23,7 @@ MARGINAL_KEYS = ("atom_marginal", "bond_marginal", "atom_count_dist")
 
 SELECTION = "val_nll"  # what the epoch checkpoints are ranked by (earlier runs: val CE, kept as best.pt)
 
-# settings that define a run and are stored in its checkpoint, a resumed run must not change them
+# settings that define a run and are stored in its checkpoint
 SETTING_KEYS = ("dataset", "subset_size", "aromatic", "label_property", "diffusion_steps", "transition", "optimizer",
                 "weight_decay")
 # Milestone 1 settings
@@ -65,11 +49,11 @@ class Run:
     bond_diffusion: object
     data: object
     settings: dict = field(default_factory=dict)
-    start_epoch: int = 0    # 0 for new run
+    start_epoch: int = 0
     # (val NLL, epoch) of the epoch_XXXX.pt checkpoints kept the best first (training.loop.update_top_k)
     top_k: list = field(default_factory=list)
     last_full_val: tuple = None  # (val NLL, epoch) of the last validation on the whole val split
-    sampler: EpochSampler = None    # train batches; created by method train() for new run, and restored when resuming
+    sampler: EpochSampler = None
 
     @property
     def info(self):
@@ -83,7 +67,6 @@ class Run:
 def checkpoint_settings(ckpt):
     if "settings" in ckpt:
         return {**LEGACY_SETTINGS, **ckpt["settings"]}
-    # Milestone 1 checkpoint: only label was stored (its "optimizer" is optimizer state)
     return {**LEGACY_SETTINGS, "label_property": ckpt.get("label_property")}
 
 
@@ -101,8 +84,6 @@ def resolve_settings(requested, ckpt, model_type):
     return settings
 
 def features_conflict(ckpt, features):
-    """(stored, requested) extra features if resumed run's features wanted it was not built with, else None.
-    Nothing requested, so None or no feature enabled never conflicts and the architecture comes from checkpoint"""
     if ckpt is None or features is None or not features.any:
         return None
     stored = FeatureConfig.from_dict(ckpt.get("model_config", {}).get("params", {}).get("features"))
@@ -153,7 +134,6 @@ def save_checkpoint(path, run, epoch, logger_window=None):
 
 def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layers=None, dropout=None, features=None,
               n_heads=None):
-    """Rebuilds a run from a checkpoint, or creates a new one from `settings` (see resolve_settings)."""
     if ckpt is not None:
         settings = checkpoint_settings(ckpt) if settings is None else settings
     data = get_dataset(settings["dataset"], settings["subset_size"], settings["aromatic"], settings["label_property"])
@@ -168,16 +148,15 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
     if ckpt is not None:
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
-        for group in opt.param_groups:  # the learning rate is a training argument, not part of the run
+        for group in opt.param_groups:
             group["lr"] = lr
         marginals = {k: ckpt[k] for k in MARGINAL_KEYS}
     else:
         marginals = dict(zip(MARGINAL_KEYS, bootstrap_stats(data)))
     run = Run(model, opt, model_config, marginals,
               *make_diffusions(marginals, settings["transition"], settings["diffusion_steps"]), data, settings)
-    if ckpt is not None:  # step-based checkpoints (no "epoch") still load for evaluation; api refuses to resume them
+    if ckpt is not None:
         run.start_epoch = ckpt.get("epoch", 0)
-        # checkpoints of runs that ranked by val CE (best.pt, no "selection") start an empty val-NLL ranking
         if ckpt.get("selection") == SELECTION:
             run.top_k = [tuple(entry) for entry in ckpt.get("top_k", [])]
             if ckpt.get("val_nll") is not None:
@@ -188,7 +167,6 @@ def build_run(ckpt, lr, settings=None, model_type=None, hidden_dim=None, n_layer
 
 
 def load_run(path):
-    """Run from a checkpoint file, model in eval mode (when sampling/ evaluating)"""
     ckpt = load_checkpoint(path)
     if ckpt is None:
         raise FileNotFoundError(path)

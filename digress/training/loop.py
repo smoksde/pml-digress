@@ -1,13 +1,3 @@
-"""
-changes: TrainConfig collect atgs which may change betweens resuming runs
-(steps, lr, val_size, max minutes)
-
-val_ts(T) replaces VAL_TS
---max-minutes saves last.pt with some time left so it should not break anything
-if the job is terminated.
-
-setup_run() functionality moved to training/api.py
-"""
 import re
 import time
 from contextlib import contextmanager
@@ -41,8 +31,6 @@ EPOCH_CKPT = re.compile(r"epoch_(\d+)\.pt$")
 
 @dataclass
 class TrainConfig:
-    """Args of a training call which are not part of the run itself (i.e. may change between runs)"""
-
     epochs: int = None
     batch_size: int = BATCH_SIZE
     lr: float = LEARNING_RATE
@@ -69,22 +57,20 @@ def val_ts(T, fractions=VAL_T_FRACTIONS):
 
 def train_step(run, batch_size, edge_weight, grad_clip):
     batch = run.data.batch(run.sampler.next(batch_size))
-    n = batch[0].shape[0]  # the last batch of an epoch can be smaller
+    n = batch[0].shape[0]
     t = torch.randint(1, run.T + 1, (n,), device=DEVICE)
     prediction = predict(run, batch, t)
-    loss, atom_loss, bond_loss = compute_loss(*prediction, edge_weight)  # as denoise_loss
+    loss, atom_loss, bond_loss = compute_loss(*prediction, edge_weight)
     run.opt.zero_grad()
     loss.backward()
     grad_norm = torch.nn.utils.clip_grad_norm_(run.model.parameters(), grad_clip or float("inf"))
     run.opt.step()
-    # [loss, atom CE, bond CE, grad norm, per-class CE sums + counts (training.loss.per_class_ce_sums)]
     head = torch.stack([loss.detach(), atom_loss.detach(), bond_loss.detach(), grad_norm.detach()]).float()
     return torch.cat([head, per_class_ce_sums(*prediction).float()]).cpu()
 
 
 @contextmanager
 def _evaluating(model):
-    # removed re-seeding, now drawing each time new same as reference.
     was_training = model.training
     model.eval()
     with torch.no_grad():
@@ -124,9 +110,6 @@ def epoch_checkpoint(ckpt_dir, epoch):
 
 
 def update_top_k(run, ckpt_dir, epoch, val_nll, k=None):
-    """Same as PyTorch Lightning ModelCheckpoint(monitor=val NLL, mode="min", save_top_k=k): keep the k epochs with the
-    lowest val NLL as epoch_XXXX.pt. A new epoch enters if fewer than k are kept or is strictly better than the
-    worst one, which is then deleted."""
     k = CHECKPOINT_TOP_K if k is None else k
     if len(run.top_k) >= k and not val_nll < max(run.top_k)[0]:
         return
@@ -140,8 +123,6 @@ def update_top_k(run, ckpt_dir, epoch, val_nll, k=None):
 
 
 def remove_stale_epoch_checkpoints(ckpt_dir, completed_epochs):
-    """epoch_XXXX.pt files after the epoch the run resumes from were written by an interrupted job after its last.pt;
-    the resumed run redoes those epochs and does not know them"""
     for path in ckpt_dir.glob("epoch_*.pt"):
         match = EPOCH_CKPT.search(path.name)
         if match and int(match.group(1)) > completed_epochs:
@@ -149,26 +130,17 @@ def remove_stale_epoch_checkpoints(ckpt_dir, completed_epochs):
 
 
 def prune_top_k(run, ckpt_dir):
-    """Before (re)starting, delete stale epoch files and forget ranked epochs whose file is gone. update_top_k deletes
-    a removed file before last.pt is saved, so a job that dies in between resumes with a ranking that still lists it;
-    left there, it would hold one of the top-k slots !"""
     remove_stale_epoch_checkpoints(ckpt_dir, run.sampler.completed_epochs)
     run.top_k = [entry for entry in run.top_k if epoch_checkpoint(ckpt_dir, entry[1]).exists()]
 
 
 def train(run, run_dir, logger, cfg):
-    """Trains until cfg.epochs epochs are complete or cfg.max_minutes ran out. Epochs are counted from 1.
-    A run resumed from a mid-epoch checkpoint first finishes the epoch in the same batch order. Returns True if
-    all epochs were done."""
     missing = [k for k in ("epochs", "val_interval", "sample_interval", "eval_samples") if getattr(cfg, k) is None]
     if missing:
         raise ValueError(f"TrainConfig needs {missing} (run_training fills them with the dataset defaults)")
     data = run.data
     ckpt_dir = run_dir / "checkpoints"
     val_subset = subsample(data.val_idx, cfg.val_size or None)  # fixed (seeded) subset for non-sampling epochs
-    # train_eval pass (CE on a fixed train subset ) commented out, reference does not do it/ overfit
-    # check from before, maybe remove later for readability/ to avoid confusion
-    # train_eval_idx = subsample(data.train_idx, len(val_subset))
     if run.sampler is None:  # new run
         run.sampler = EpochSampler(data.train_idx, cfg.seed)
     prune_top_k(run, ckpt_dir)
@@ -184,13 +156,13 @@ def train(run, run_dir, logger, cfg):
         return False
 
     for epoch in range(run.sampler.completed_epochs + 1, cfg.epochs + 1):
-        while True:  # the first next() of an epoch starts it.
+        while True:
             step_start = time.perf_counter()
             logger.add_train_step(train_step(run, cfg.batch_size, cfg.edge_loss_weight, cfg.grad_clip),
                                   time.perf_counter() - step_start)
             if run.sampler.epoch_done:
                 break
-            if out_of_time():  # mid-epoch: keep sampler position and epoch's running train loss
+            if out_of_time():
                 save_checkpoint(ckpt_dir / "last.pt", run, run.sampler.completed_epochs, logger.window_state())
                 return stop_message(f"during epoch {epoch}")
         assert run.sampler.completed_epochs == epoch, (run.sampler.state_dict(), epoch)
@@ -203,7 +175,7 @@ def train(run, run_dir, logger, cfg):
             val["val_full"] = int(full)
             # train_eval = split_vlb(run, cfg.edge_loss_weight, train_eval_idx, "train_eval", by_t=False)
             if full:
-                run.last_full_val = (val["val_nll"], epoch)  # stored in the checkpoints saved from now on
+                run.last_full_val = (val["val_nll"], epoch)
         logger.log_epoch(epoch, cfg.epochs, run.opt.param_groups[0]["lr"], val)
         if val is not None and val["val_full"]:
             update_top_k(run, ckpt_dir, epoch, val["val_nll"])
