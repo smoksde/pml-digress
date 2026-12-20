@@ -30,7 +30,6 @@ def main():
     data = dataset_from_args(args)
     args.n = EVAL_SAMPLES[data.info.name] if args.n is None else args.n  # info.name: no _arom suffix
     args.out = args.out or baselines_dir(data)
-    # same statistics a training run uses for its noise, so baselines and model start from identical frequencies
     marginals = dict(zip(MARGINAL_KEYS, bootstrap_stats(data)))
     reference = reference_histograms(data, data.test_idx if args.ref == "test" else data.val_idx)
 

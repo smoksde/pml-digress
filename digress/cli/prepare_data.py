@@ -1,9 +1,3 @@
-"""
-new file cli/prepare_data.py
-
-building the cache once so not required to rebuild each time
-"""
-
 import argparse
 import os
 
@@ -16,7 +10,7 @@ def main():
     parser.add_argument("--dataset", choices=sorted(DATASETS), default="moses")
     parser.add_argument("--subset-size", type=int, help="QM9 (qm9/qm9h) only (MOSES subsets are always views of full cache)")
     parser.add_argument("--aromatic", action=argparse.BooleanOptionalAction, default=None,
-                        help="aromatic bonds as a 5th edge class (default: on for moses, as the reference; off = kekulized for qm9 / qm9h); --no-aromatic kekulizes")
+                        help="aromatic bonds as a 5th edge class (default: on for moses, as the reference; off = kekulized for qm9 / qm9h); --no-aromatic for no aromatic.")
     parser.add_argument("--workers", type=int, default=os.cpu_count(), help="RDKit worker processes")
     args = parser.parse_args()
 

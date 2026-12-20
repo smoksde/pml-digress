@@ -1,7 +1,3 @@
-"""
-changes/ see cli/commmon.py:; also for cli/sample.py, cli/evaluate_baseline.py cli/export_smiles.py
-"""
-
 import argparse
 import json
 from pathlib import Path
@@ -47,7 +43,6 @@ def main():
     edge_weight = _edge_weight(run_dir, args.edge_loss_weight)
     results, (atoms, adj, mask), smiles = evaluate_run(run, edge_weight, args.n, args.max_test,
                                                        not args.no_distribution, args.reference_size, args.by_t)
-    # epoch-based checkpoints store completed epochs; those of the former step-based loop only their step
     position = {"epoch": ckpt["epoch"]} if "epoch" in ckpt else {"step": ckpt.get("step")}
     # val NLL of the checkpoint's last full validation (None for checkpoints ranked by val CE or saved before one)
     results = {"checkpoint": str(args.checkpoint), **position, "val_nll": ckpt.get("val_nll"),
