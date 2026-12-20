@@ -17,7 +17,7 @@ def git_info():
                 "dirty": bool(git("status", "--porcelain", "--untracked-files=no"))}
     except (OSError, subprocess.CalledProcessError):
         pass
-    # no git binary (e.g. inside the container): read the commit from .git directly; dirty state is unknown
+    # no git binary: read the commit from .git directly, dirty state is unknown
     try:
         head = (_ROOT / ".git" / "HEAD").read_text().strip()
         if not head.startswith("ref: "):
@@ -26,7 +26,7 @@ def git_info():
         ref_file = _ROOT / ".git" / ref
         if ref_file.exists():
             commit = ref_file.read_text().strip()
-        else:  # ref only stored in packed-refs
+        else:
             packed = (_ROOT / ".git" / "packed-refs").read_text().splitlines()
             commit = next(line.split()[0] for line in packed if line.endswith(" " + ref))
         return {"commit": commit, "branch": ref.removeprefix("refs/heads/"), "dirty": None}

@@ -38,7 +38,7 @@ _ESCAPES = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": 
 
 
 def escape(text):
-    parts = re.split(r"\^(\d)", str(text))  # "a0^3": odd entries become superscripts
+    parts = re.split(r"\^(\d)", str(text))
     return "".join(f"\\textsuperscript{{{p}}}" if i % 2 else "".join(_ESCAPES.get(c, c) for c in p)
                    for i, p in enumerate(parts))
 

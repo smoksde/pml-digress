@@ -1,7 +1,3 @@
-"""
-changes: logs relaxed validity, uses a run's info.
-"""
-
 import csv
 import json
 import re
@@ -34,25 +30,16 @@ SAMPLE_FIELDS = [
 _OLD_CE_NAME = re.compile(r"^(?:(?:train|train_eval|val|test)_(?:loss|atom|bond)|(?:val|test)_t\d+)$")
 
 def renamed_old_columns(row):
-    """Row or test_results dict with the CE names of older versions renamed to their _ce names."""
     return {(f"{k}_ce" if _OLD_CE_NAME.match(k) else k): v for k, v in row.items()}
 
 NLL_COLUMNS = ("nll", "X_kl_nll", "E_kl_nll", "X_logp_nll", "E_logp_nll", "log_pN_nll", "kl_prior_nll")
 
 def class_ce_columns(info):
-    """train_atom_ce_<element> and train_bond_ce_<bond type> (none, single, ...): authors' reference implementations
-    per-class training CE (a binary CE per class, DiGress-fixed_bug/src/metrics/molecular_metrics_discrete.py),
-    averaged over all real atoms / atom pairs of the epoch. No columns without a DatasetInfo"""
     if info is None:
         return []
     return [f"train_atom_ce_{a}" for a in info.atom_list] + [f"train_bond_ce_{b}" for b in info.bond_labels]
 
 def metric_fields(val_ts, info=None):
-    """One row per epoch.
-     The validation columns are empty on epochs without validation. Loss columns end in _ce
-    (training loss: cross-entropy of the clean-graph prediction, bonds weighted) or _nll , the variational bound on
-    -log p(G), nat. units (nats) per molecule, as in the reference's val/epoch_NLL; refer digress.training.nll)
-    val_full: 1 = whole val split (those epochs rank the checkpoints), 0 = the fixed val subset."""
     return [
         "epoch",
         "train_loss_ce",
@@ -82,7 +69,7 @@ class CsvLog:
         rows = []
         if path.exists():
             with open(path) as f:
-                rows = [  # rows without an epoch are dropped
+                rows = [
                     renamed_old_columns(r) for r in csv.DictReader(f)
                     if r.get("epoch") and int(r["epoch"]) <= keep_until_epoch
                 ]
@@ -113,9 +100,6 @@ class RunLogger:
             torch.cuda.reset_peak_memory_stats()
 
     def _reset_window(self):
-        # running totals of the current epoch: (loss, atom_loss, bond_loss, grad_norm) summed over the steps, then (with
-        # a DatasetInfo) the per-class CE sums of the atom types and bond types and the number of atoms and atom pairs
-        # (training.loss.per_class_ce_sums); plus seconds and steps
         n_class = len(class_ce_columns(self.info))
         self.sums, self.train_time, self.steps = torch.zeros(4 + (n_class + 2 if n_class else 0)), 0.0, 0
 
@@ -139,8 +123,6 @@ class RunLogger:
         self.steps += 1
 
     def log_epoch(self, epoch, num_epochs, lr, val=None):
-        """Writes the metrics row of a finished epoch: running train loss over the epoch, plus on validation epochs the
-        dict of training.nll.split_vlb (val_*_ce, val_nll, val_*_nll, val_t*_ce) with val_full; None otherwise."""
         train_loss, train_atom, train_bond, grad = (self.sums[:4] / self.steps).tolist()
         row = {
             "epoch": epoch,
@@ -157,7 +139,7 @@ class RunLogger:
             ),
             "elapsed_min": (time.time() - self.t0) / 60,
         }
-        if len(self.sums) > 4:  # per-class CE: sum over all atoms / atom pairs of the epoch, as the reference
+        if len(self.sums) > 4:  # per-class CE: sum over all atoms / atom pairs of the epoch
             n_atoms, n_edges = self.sums[-2:].clamp(min=1).tolist()
             per_class = self.sums[4:-2].tolist()
             n_types = self.info.num_atom_types

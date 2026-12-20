@@ -1,7 +1,3 @@
-"""
-changes: colors for new atoms S/Cl/Br, aromatic bonds drawn as solid+dashed, valence checks nbased on bond order.
-"""
-
 import math
 from pathlib import Path
 

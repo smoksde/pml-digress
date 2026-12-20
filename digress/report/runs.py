@@ -1,7 +1,3 @@
-"""
-changes: and also for cli/report_runs.py: dataset is read from run's config.json. Recall summary and fail table built from info.
-"""
-
 import csv
 import json
 import math
@@ -30,7 +26,7 @@ def load_run(path, label=None):
     # loss names of older versions (val_loss, val_t*, test_loss, ...) are read as their _ce names
     test = path / "test_results.json"
     config = json.loads((path / "config.json").read_text())
-    info = get_info(config.get("dataset", "qm9"), config.get("aromatic", False))  # M1 configs: QM9
+    info = get_info(config.get("dataset", "qm9"), config.get("aromatic", False))
     return {"dir": path, "name": label or path.name, "config": config, "info": info,
             "metrics": rows("metrics.csv"), "samples": rows("samples.csv"),
             "test": renamed_old_columns(json.loads(test.read_text())) if test.exists() else None}
@@ -75,7 +71,6 @@ def loss_curves(runs):
     for ax, title in zip(axes, titles):
         ax.set(title=title, xlabel=_xlabel(runs, "metrics"))
         ax.grid(True, axis="y")
-    # one legend below the four panels (a single panel is too narrow for it): a colour per run, then the line styles
     handles = [Line2D([], [], color=color, label=run["name"]) for run, color in zip(runs, colors)]
     handles += [Line2D([], [], color=INK_2, label="solid: validation"),
                 Line2D([], [], color=INK_2, lw=1.0, alpha=0.45, label="faint: train (running)")]
@@ -127,12 +122,10 @@ def _tested(runs, key):
     return [r for r in runs if r["test"] and key in r["test"]]
 
 def _test_ts(run):
-    """Diffusion steps of a run's test CE by t (each run its own, the levels changed between the versions)!"""
     return [int(k[1:]) for k in run["test"]["per_entry_reference"] if f"test_{k}_ce" in run["test"]]
 
 
 def test_loss_by_t(runs):
-    # runs evaluated with --by-t only (the test CE by t is off by default now as well !)
     tested = [run for run in _tested(runs, "per_entry_reference") if _test_ts(run)]
     if not tested:
         return None
@@ -151,13 +144,9 @@ def test_loss_by_t(runs):
 
 
 def _recall_panels(info):
-    """(part, [(class index, label)]) per panel. Every bond type except "none", every atom type
-    (H included for qm9h !)."""
     return (("bonds", list(enumerate(info.bond_labels))[1:]), ("atoms", list(enumerate(info.atom_list))))
 
 def _recall_curve(bins, part, i):
-    """Recall of class i per t-bin; NaN (gap) where test molecules had no entry of that class.
-    Results written before `support` was recorded are plotted as they are"""
     curve = []
     for b in bins.values():
         support = b[part].get("support")
