@@ -10,6 +10,8 @@ RUNS=${RUNS:-../pml-data/outputs/runs}
 OUT=${OUT:-../pml-data/outputs/report_assets}
 PREFIX=${PREFIX:-digress_qm9h}
 BASE="$RUNS/${PREFIX}_default"
+MS1=${MS1:-outputs/runs/gt_sub50k_b256_h256}
+MOSES=${MOSES:-$RUNS/moses_base}
 
 THEMES=(
     "batch_size       batch_size_1024 batch_size_256"
@@ -42,8 +44,35 @@ for entry in "${THEMES[@]}"; do
     "$PYTHON" -m digress.cli.report_runs "${paths[@]}" --out "$OUT/$name" >/dev/null
 done
 
+echo "== base"
+"$PYTHON" -m digress.cli.report_runs "$BASE" --out "$OUT/base" >/dev/null
+
+if [ -d "$MOSES" ]; then
+    echo "== moses"
+    "$PYTHON" -m digress.cli.report_runs "$MOSES" --out "$OUT/moses" >/dev/null
+fi
+
 echo "== sweep"
 "$PYTHON" -m digress.cli.report_sweep "$RUNS/${PREFIX}"_* --base "${PREFIX}_default" --out "$OUT/sweep" >/dev/null
+
+echo "== overview"
+OV_RUNS=()
+OV_LABELS=()
+if [ -d "$MS1" ]; then
+    OV_RUNS+=("$MS1")
+    OV_LABELS+=("Graph transformer (MS1)")
+else
+    echo "no milestone 1 run at $MS1, left out of the overview" >&2
+fi
+OV_RUNS+=("$BASE")
+OV_LABELS+=("DiGress (MS2)")
+if [ -d "$MOSES" ]; then
+    OV_RUNS+=("$MOSES")
+    OV_LABELS+=("DiGress MOSES")
+else
+    echo "no moses run at $MOSES, left out of the overview" >&2
+fi
+"$PYTHON" -m digress.cli.report_overview "${OV_RUNS[@]}" --labels "${OV_LABELS[@]}" --out "$OUT/overview" >/dev/null
 
 echo "== preprocessing"
 "$PYTHON" -m digress.cli.report_preprocessing --out "$OUT/preprocessing" >/dev/null
