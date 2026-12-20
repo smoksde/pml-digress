@@ -3,6 +3,7 @@ from pathlib import Path
 
 from digress.report.compare import (budget_table, denoising_across_datasets, epochs_vs_cost,
                                     fit_vs_quality, nll_composition, uniqueness_vs_samples)
+from digress.report.reference import moses_comparison, qm9_comparison
 from digress.report.runs import load_run
 from digress.report.style import save
 from digress.report.tables import format_table, write_tables
@@ -15,13 +16,14 @@ def main():
     parser.add_argument("runs", nargs="+", help="run directories of any dataset; shell globs are convenient here")
     parser.add_argument("--out", required=True, help="figures go to <out>/figures/")
     parser.add_argument("--evaluation",
-                        help="subfolder of a run holding a second evaluation pass, e.g. n10000; runs without it "
-                             "keep their own test_results.json")
+                        help="comma-separated subfolders of a run holding further evaluation passes, largest "
+                             "first, e.g. n25000,n10000; a run without any of them keeps its own test_results.json")
     args = parser.parse_args()
 
+    evaluations = args.evaluation.split(",") if args.evaluation else None
     groups = {}
     for path in args.runs:
-        run = load_run(path, evaluation=args.evaluation)
+        run = load_run(path, evaluation=evaluations)
         groups.setdefault(run["info"].key, []).append(run)
     datasets = []
     for label in sorted(groups, key=lambda key: (len(groups[key][0]["info"].atom_list), key)):
@@ -45,11 +47,18 @@ def main():
         if figure is not None:
             save(figure, out / "figures" / f"{name}.pdf")
             print(f"wrote {out / 'figures' / f'{name}.pdf'}")
-    table = budget_table(datasets)
-    if table is not None:
-        write_tables([table], out, prefix="")
-        print("\n".join(format_table(table)))
-        print(f"\nwrote {out / 'tables' / f'{table.name}.tex'}")
+    tables = [budget_table(datasets)]
+    for label, _, base in datasets:
+        if label == "qm9":
+            tables.append(qm9_comparison(base))
+        elif label.startswith("moses"):
+            tables.append(moses_comparison(base))
+    tables = [table for table in tables if table is not None]
+    if tables:
+        write_tables(tables, out, prefix="")
+        for table in tables:
+            print("\n".join(format_table(table)) + "\n")
+        print(f"wrote {len(tables)} tables to {out / 'tables'}")
 
 
 if __name__ == "__main__":
